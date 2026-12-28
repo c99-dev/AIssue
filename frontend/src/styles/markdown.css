@@ -1,0 +1,151 @@
+/* 이슈 본문, README 요약, AI 답변에 쓰는 마크다운 */
+.markdown {
+  font-size: 0.875rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+
+  > * + * {
+    margin-top: 0.75rem;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  h1 {
+    font-size: 1.25rem;
+  }
+  h2 {
+    font-size: 1.125rem;
+  }
+  h3 {
+    font-size: 1rem;
+  }
+  ul,
+  ol {
+    padding-left: 1.5rem;
+  }
+  ul {
+    list-style: disc;
+  }
+  ol {
+    list-style: decimal;
+  }
+  li + li,
+  li > ul,
+  li > ol {
+    margin-top: 0.25rem;
+  }
+  a {
+    color: hsl(var(--link));
+    text-decoration: underline;
+  }
+  blockquote {
+    border-left: 4px solid hsl(var(--border));
+    padding-left: 1rem;
+    color: hsl(var(--muted-foreground));
+  }
+  table {
+    display: block;
+    overflow-x: auto;
+  }
+  th,
+  td {
+    border: 1px solid hsl(var(--border));
+    padding: 0.375rem 0.75rem;
+    text-align: left;
+  }
+  pre {
+    overflow-x: auto;
+    padding: 0.75rem;
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    overflow-wrap: normal;
+  }
+  :not(pre) > code {
+    border-radius: 0.25rem;
+    background: hsl(var(--muted));
+    padding: 0.125rem 0.375rem;
+    font-size: 0.8125rem;
+  }
+  img {
+    display: inline;
+    max-width: 100%;
+    height: auto;
+  }
+}
+
+/* 코드 강조 색상(GitHub 라이트와 다크) */
+.markdown {
+  --code-keyword: #d73a49;
+  --code-entity: #6f42c1;
+  --code-constant: #005cc5;
+  --code-string: #032f62;
+  --code-variable: #e36209;
+  --code-comment: #6a737d;
+  --code-tag: #22863a;
+}
+
+.dark .markdown {
+  --code-keyword: #ff7b72;
+  --code-entity: #d2a8ff;
+  --code-constant: #79c0ff;
+  --code-string: #a5d6ff;
+  --code-variable: #ffa657;
+  --code-comment: #8b949e;
+  --code-tag: #7ee787;
+}
+
+.hljs-keyword,
+.hljs-doctag,
+.hljs-type,
+.hljs-template-tag,
+.hljs-variable.language_ {
+  color: var(--code-keyword);
+}
+.hljs-title {
+  color: var(--code-entity);
+}
+.hljs-attr,
+.hljs-attribute,
+.hljs-literal,
+.hljs-meta,
+.hljs-number,
+.hljs-operator,
+.hljs-variable,
+.hljs-selector-attr,
+.hljs-selector-class,
+.hljs-selector-id,
+.hljs-section {
+  color: var(--code-constant);
+}
+.hljs-string,
+.hljs-regexp {
+  color: var(--code-string);
+}
+.hljs-built_in,
+.hljs-symbol {
+  color: var(--code-variable);
+}
+.hljs-comment,
+.hljs-formula {
+  color: var(--code-comment);
+}
+.hljs-name,
+.hljs-quote,
+.hljs-selector-tag,
+.hljs-selector-pseudo,
+.hljs-addition {
+  color: var(--code-tag);
+}
+.hljs-deletion {
+  color: var(--code-keyword);
+}
+.hljs-emphasis {
+  font-style: italic;
+}
+.hljs-strong {
+  font-weight: 700;
+}
