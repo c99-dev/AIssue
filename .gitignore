@@ -1,0 +1,21 @@
+# 비밀값
+.env
+.env.*
+!.env.example
+
+# 의존성, 빌드 결과, 캐시
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.log
+
+# 분석 서버의 인덱스, 작업 기록, 평가 캐시
+ai-server/data/
+
+# 편집기와 OS
+.idea/
+.vscode/
+.DS_Store

@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "vitest run",
-    "format": "prettier --write ."
+    "format": "prettier --write src tests"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",
