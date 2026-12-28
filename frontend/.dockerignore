@@ -1,0 +1,5 @@
+*.md
+Dockerfile
+dist
+node_modules
+tests
