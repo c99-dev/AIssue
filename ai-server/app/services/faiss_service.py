@@ -1,403 +1,242 @@
-import os
+"""코드 인덱스 저장과 검색"""
+
+import hashlib
+import json
 import logging
-from typing import List, Optional, Tuple
+import math
+import re
+import shutil
+import threading
+import uuid
+from collections import Counter, OrderedDict, defaultdict
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 import faiss
-import numpy as np  # numpy 임포트
-from langchain_community.vectorstores import FAISS
-from langchain_core.documents import Document
+import numpy as np
 
-from app.core.utils import ensure_directory_exists
-from app.core.exceptions import IndexingError, EmbeddingError
-from .embeddings import GeminiAPIEmbeddings
-
-# FAISS 스레드 설정
-faiss.omp_set_num_threads(1)
+from app.core.config import Config
+from app.core.exceptions import IndexNotFoundError
+from app.core.repository import RepositoryRef
+from app.services.document_loader import CodeChunk
 
 logger = logging.getLogger(__name__)
 
+# 분할 방식이나 임베딩 입력 형식을 바꾸면 올린다. 예전 인덱스는 다시 만든다.
+INDEX_FORMAT = 1
 
-# 유틸리티 함수 (searcher.py에서 이동)
-def normalize_vector(vec: np.ndarray) -> np.ndarray:
-    """벡터 정규화"""
-    norm = np.linalg.norm(vec) + 1e-8  # 0으로 나누는 것을 방지
-    return vec / norm
-
-
-def cosine_similarity(vec1: np.ndarray, vec2: np.ndarray) -> float:
-    """코사인 유사도 계산"""
-    v1_normalized = normalize_vector(vec1)
-    v2_normalized = normalize_vector(vec2)
-    return float(np.dot(v1_normalized, v2_normalized))
+_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|\d+")
+_SUBWORD = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
+_RRF_K = 60
 
 
-class FAISSService:
-    """FAISS 인덱스 생성 및 관리 서비스"""
+@dataclass(frozen=True)
+class SearchHit:
+    chunk: CodeChunk
+    similarity: float
 
-    def __init__(self, embeddings: GeminiAPIEmbeddings):
-        """FAISS 서비스 초기화
 
-        Args:
-            embeddings: 임베딩 생성 객체
-        """
-        self.embeddings = embeddings
+def tokenize(text: str) -> list[str]:
+    """식별자를 원형과 낱말로 함께 나눈다. (getUserName → getusername, get, user, name)"""
+    tokens = []
+    for word in _WORD.findall(text):
+        lowered = word.lower()
+        tokens.append(lowered)
+        parts = [part.lower() for part in _SUBWORD.findall(word)]
+        if len(parts) > 1:
+            tokens.extend(parts)
+    return tokens
 
-    def create_index_from_documents(
-        self, documents: List[Document], index_path: str, index_type: str
-    ) -> Optional[FAISS]:
-        """문서 리스트로부터 FAISS 인덱스를 생성합니다.
 
-        Args:
-            documents: 인덱싱할 문서 리스트
-            index_path: 인덱스 저장 경로
-            index_type: 인덱스 타입 ("code")
+class KeywordIndex:
+    """함수명, 오류명, 파일 경로처럼 정확한 낱말을 찾는 BM25 검색"""
 
-        Returns:
-            생성된 FAISS 벡터 스토어 또는 None
+    def __init__(self, chunks: list[CodeChunk], k1: float = 1.2, b: float = 0.75):
+        postings: dict[str, list[tuple[int, int]]] = defaultdict(list)
+        lengths = np.zeros(len(chunks), dtype=np.float32)
+        for index, chunk in enumerate(chunks):
+            counts = Counter(tokenize(f"{chunk.path}\n{chunk.content}"))
+            lengths[index] = sum(counts.values())
+            for token, count in counts.items():
+                postings[token].append((index, count))
 
-        Raises:
-            IndexingError: 인덱스 생성 실패
-        """
-        if not documents:
-            logger.warning(f"{index_type} 인덱싱을 위한 문서가 없습니다.")
-            return None
+        normalizer = k1 * (1 - b + b * lengths / max(float(lengths.mean()), 1.0))
+        self._size = len(chunks)
+        self._weights = {}
+        for token, entries in postings.items():
+            ids, counts = np.array(entries, dtype=np.int32).T
+            idf = math.log(1 + (self._size - len(ids) + 0.5) / (len(ids) + 0.5))
+            weights = idf * counts * (k1 + 1) / (counts + normalizer[ids])
+            self._weights[token] = (ids, weights.astype(np.float32))
 
-        logger.info(f"{index_type} FAISS 인덱스 생성 시작: {index_path}")
+    def search(self, query: str, limit: int) -> list[int]:
+        scores = np.zeros(self._size, dtype=np.float32)
+        for token in set(tokenize(query)):
+            if token in self._weights:
+                ids, weights = self._weights[token]
+                scores[ids] += weights
+        order = np.argsort(-scores, kind="stable")[:limit]
+        return [int(index) for index in order if scores[index] > 0]
 
-        try:
-            # 임베딩 생성
-            embeddings_data, failed_indices = self._generate_embeddings(documents)
 
-            if not embeddings_data:
-                logger.warning("모든 문서의 임베딩 생성에 실패했습니다.")
-                return None
+class CodeIndex:
+    """저장소 하나의 검색 인덱스"""
 
-            # 성공한 문서들로 인덱스 생성
-            successful_documents = self._filter_successful_documents(
-                documents, failed_indices
-            )
-            vector_store = self._create_faiss_vector_store(
-                successful_documents, embeddings_data
-            )
-
-            # 인덱스 저장
-            self._save_index(vector_store, index_path)
-
-            logger.info(
-                f"{index_type} FAISS 인덱스 생성 완료 "
-                f"(성공: {len(successful_documents)}, 실패: {len(failed_indices)})"
-            )
-
-            return vector_store
-
-        except Exception as e:
-            logger.error(f"{index_type} 인덱스 생성 중 오류: {e}", exc_info=True)
-            raise IndexingError(f"{index_type} 인덱스 생성 실패") from e
-
-    def load_index(self, index_path: str, index_type: str) -> Optional[FAISS]:
-        """저장된 FAISS 인덱스를 로드합니다.
-
-        Args:
-            index_path: 인덱스 경로
-            index_type: 인덱스 타입 ("code")
-
-        Returns:
-            로드된 FAISS 벡터 스토어 또는 None
-        """
-        if not os.path.exists(index_path):
-            logger.info(f"{index_type} 인덱스가 존재하지 않습니다: {index_path}")
-            return None
-
-        try:
-            logger.info(f"{index_type} FAISS 인덱스 로드: {index_path}")
-            return FAISS.load_local(
-                index_path, self.embeddings, allow_dangerous_deserialization=True
-            )
-
-        except Exception as e:
-            logger.error(f"{index_type} 인덱스 로드 실패: {e}")
-            return None
-
-    def _generate_embeddings(self, documents: List[Document]) -> Tuple[List, List[int]]:
-        """문서들의 임베딩을 생성합니다.
-
-        Args:
-            documents: 문서 리스트
-
-        Returns:
-            (성공한_임베딩_리스트, 실패한_인덱스_리스트) 튜플
-
-        Raises:
-            EmbeddingError: 임베딩 생성 실패
-        """
-        try:
-            logger.info(f"총 {len(documents)}개 문서의 임베딩 생성을 시작합니다...")
-            document_contents = [doc.page_content for doc in documents]
-
-            # 임베딩 생성 시도
-            embeddings_result = self.embeddings.embed_documents(document_contents)
-
-            if isinstance(embeddings_result, tuple) and len(embeddings_result) == 2:
-                embeddings_data, failed_indices = embeddings_result
-                logger.info(
-                    f"임베딩 생성 완료: 성공 {len(embeddings_data)}개, 실패 {len(failed_indices)}개"
-                )
-                return embeddings_data, failed_indices
-            else:
-                # 예상치 못한 반환 형식
-                logger.error(f"예상치 못한 임베딩 결과 형식: {type(embeddings_result)}")
-                raise EmbeddingError("임베딩 결과 형식이 올바르지 않습니다.")
-
-        except EmbeddingError as e:
-            # EmbeddingError는 이미 상세한 메시지를 포함하고 있음
-            logger.error(f"문서 임베딩 생성 중 오류: {e}")
-
-            # 에러 메시지에 해결 방법이 포함되어 있는지 확인
-            error_message = str(e)
-            if "해결 방법:" not in error_message:
-                # 기본 해결 방법 추가
-                error_message += "\n\n추가 해결 방법:\n"
-                error_message += "1. Flask 서버를 재시작해보세요.\n"
-                error_message += "2. .env 파일의 API 키가 올바른지 확인하세요.\n"
-                error_message += "3. 네트워크 연결을 확인하세요."
-
-            raise EmbeddingError(error_message) from e
-
-        except Exception as e:
-            logger.error(f"예상치 못한 임베딩 오류: {e}", exc_info=True)
-
-            # 일반적인 오류에 대한 상세한 메시지 구성
-            error_details = [
-                f"임베딩 생성 중 예상치 못한 오류가 발생했습니다: {e}",
-                "",
-                "가능한 원인:",
-                "1. 네트워크 연결 문제",
-                "2. Gemini API 서비스 장애",
-                "3. API 키 권한 문제",
-                "4. 요청 데이터 형식 문제",
-                "",
-                "해결 방법:",
-                "1. 네트워크 연결을 확인하세요.",
-                "2. 잠시 후 다시 시도하세요.",
-                "3. API 키가 유효하고 권한이 있는지 확인하세요.",
-                "4. 문제가 지속되면 로그를 확인하세요.",
-            ]
-
-            raise EmbeddingError("\n".join(error_details)) from e
-
-    def _filter_successful_documents(
-        self, documents: List[Document], failed_indices: List[int]
-    ) -> List[Document]:
-        """성공한 임베딩에 해당하는 문서들만 필터링합니다.
-
-        Args:
-            documents: 전체 문서 리스트
-            failed_indices: 실패한 인덱스 리스트
-
-        Returns:
-            성공한 문서들의 리스트
-        """
-        failed_set = set(failed_indices)
-        return [doc for i, doc in enumerate(documents) if i not in failed_set]
-
-    def _create_faiss_vector_store(
-        self, documents: List[Document], embeddings_data: List
-    ) -> FAISS:
-        """FAISS 벡터 스토어를 생성합니다.
-
-        Args:
-            documents: 문서 리스트
-            embeddings_data: 임베딩 데이터 리스트
-
-        Returns:
-            생성된 FAISS 벡터 스토어
-
-        Raises:
-            IndexingError: 벡터 스토어 생성 실패
-        """
-        try:
-            # 텍스트-임베딩 쌍 생성
-            text_embedding_pairs = [
-                (doc.page_content, embedding)
-                for doc, embedding in zip(documents, embeddings_data)
-            ]
-
-            # 메타데이터 추출
-            metadatas = [doc.metadata for doc in documents]
-
-            # FAISS 벡터 스토어 생성
-            return FAISS.from_embeddings(
-                text_embeddings=text_embedding_pairs,
-                embedding=self.embeddings,
-                metadatas=metadatas,
-            )
-
-        except Exception as e:
-            logger.error(f"FAISS 벡터 스토어 생성 실패: {e}")
-            raise IndexingError("벡터 스토어 생성 실패") from e
-
-    def _save_index(self, vector_store: FAISS, index_path: str) -> None:
-        """FAISS 인덱스를 저장합니다.
-
-        Args:
-            vector_store: 저장할 벡터 스토어
-            index_path: 저장 경로
-
-        Raises:
-            IndexingError: 저장 실패
-        """
-        try:
-            # 디렉토리 생성
-            ensure_directory_exists(os.path.dirname(index_path))
-
-            # 인덱스 저장
-            vector_store.save_local(index_path)
-            logger.info(f"FAISS 인덱스 저장 완료: {index_path}")
-
-        except Exception as e:
-            logger.error(f"FAISS 인덱스 저장 실패: {e}")
-            raise IndexingError("인덱스 저장 실패") from e
-
-    def delete_index(self, index_path: str) -> bool:
-        """FAISS 인덱스를 삭제합니다.
-
-        Args:
-            index_path: 삭제할 인덱스 경로
-
-        Returns:
-            삭제 성공 여부
-        """
-        try:
-            if os.path.exists(index_path):
-                import shutil
-
-                shutil.rmtree(index_path)
-                logger.info(f"FAISS 인덱스 삭제 완료: {index_path}")
-                return True
-            return False
-
-        except Exception as e:
-            logger.error(f"FAISS 인덱스 삭제 실패: {e}")
-            return False
-
-    def get_index_stats(self, vector_store: FAISS) -> dict:
-        """FAISS 인덱스의 통계 정보를 반환합니다.
-
-        Args:
-            vector_store: FAISS 벡터 스토어
-
-        Returns:
-            인덱스 통계 딕셔너리
-        """
-        try:
-            index = vector_store.index
-            return {
-                "total_vectors": index.ntotal,
-                "dimension": index.d,
-                "is_trained": index.is_trained,
-                "metric_type": "L2" if hasattr(index, "metric_type") else "unknown",
-            }
-
-        except Exception as e:
-            logger.warning(f"인덱스 통계 수집 실패: {e}")
-            return {}
-
-    def search_documents(
+    def __init__(
         self,
-        vector_store: FAISS,
-        query_text: str,  # 사전 처리된 텍스트 쿼리
+        chunks: list[CodeChunk],
+        index: faiss.Index,
+        documents: dict[str, dict[str, str]],
+        commit: str,
+    ):
+        self.chunks = chunks
+        self.documents = documents
+        self.commit = commit
+        self._index = index
+        self._keywords: KeywordIndex | None = None
+        self._lock = threading.Lock()
+
+    def search(
+        self,
+        query_vector: np.ndarray,
         top_k: int,
-        similarity_threshold: float,
-    ) -> List[Tuple[Document, float]]:
+        keywords: str | None = None,
+    ) -> list[SearchHit]:
+        """벡터 순위와 키워드 순위를 합쳐 상위 조각을 돌려준다.
+
+        두 점수는 단위가 달라 더할 수 없으므로 순위만 쓰는 RRF로 합친다.
         """
-        FAISS 벡터 저장소에서 유사한 문서를 검색합니다.
+        candidates = min(max(top_k * 5, 50), len(self.chunks))
+        similarities, ids = self._index.search(query_vector, candidates)
+        rankings = [[int(i) for i in ids[0] if i >= 0]]
+        if keywords:
+            rankings.append(self._keyword_index().search(keywords, candidates))
 
-        Args:
-            vector_store: 검색을 수행할 FAISS 벡터 저장소.
-            query_text: 임베딩되고 검색될 사전 처리된 텍스트 쿼리.
-            top_k: 반환할 상위 결과 수.
-            similarity_threshold: 결과를 필터링할 유사도 임계값.
+        scores: dict[int, float] = defaultdict(float)
+        for ranking in rankings:
+            for rank, index in enumerate(ranking, start=1):
+                scores[index] += 1 / (_RRF_K + rank)
 
-        Returns:
-            (문서, 유사도_점수) 튜플의 리스트.
-        """
-        if not vector_store:
-            logger.warning("검색을 위한 벡터 저장소가 제공되지 않았습니다.")
-            return []
-        if not hasattr(self.embeddings, "embed_query"):
-            logger.error("임베딩 객체에 'embed_query' 메서드가 없습니다.")
-            raise EmbeddingError("임베딩 객체가 쿼리 임베딩을 지원하지 않습니다.")
+        known = dict(zip(rankings[0], map(float, similarities[0]), strict=False))
+        hits = []
+        for index in sorted(scores, key=scores.__getitem__, reverse=True)[:top_k]:
+            similarity = known.get(index)
+            if similarity is None:
+                similarity = float(self._index.reconstruct(index) @ query_vector[0])
+            hits.append(SearchHit(self.chunks[index], similarity))
+        return hits
 
+    def vectors_by_content(self) -> dict[str, np.ndarray]:
+        """내용이 같은 조각의 임베딩을 다시 쓰기 위한 표"""
+        vectors = self._index.reconstruct_n(0, self._index.ntotal)
+        return {
+            content_key(chunk): vector
+            for chunk, vector in zip(self.chunks, vectors, strict=True)
+        }
+
+    def _keyword_index(self) -> KeywordIndex:
+        with self._lock:
+            if self._keywords is None:
+                self._keywords = KeywordIndex(self.chunks)
+            return self._keywords
+
+
+def content_key(chunk: CodeChunk) -> str:
+    return hashlib.sha256(f"{chunk.path}\0{chunk.content}".encode()).hexdigest()
+
+
+class IndexStore:
+    """인덱스를 파일로 저장한다.
+
+    manifest에 임베딩 모델과 차원, 분할 설정을 함께 적어 두고 현재 설정과 다르면
+    없는 것으로 본다. 서로 다른 모델의 벡터가 섞이는 일을 막는다.
+    """
+
+    def __init__(self, config: Config):
+        self._root = config.data_dir / "indexes"
+        self._limit = config.loaded_index_limit
+        self._spec = {
+            "format": INDEX_FORMAT,
+            "embedding_model": config.embedding_model,
+            "embedding_dimension": config.embedding_dimension,
+            "chunk_size": config.chunk_size,
+            "chunk_overlap": config.chunk_overlap,
+        }
+        self._loaded: OrderedDict[str, CodeIndex] = OrderedDict()
+        self._lock = threading.RLock()
+
+    def commit_of(self, repository: RepositoryRef) -> str | None:
+        """현재 설정으로 만든 인덱스가 있으면 그 커밋을 돌려준다."""
+        path = repository.path_in(self._root) / "manifest.json"
         try:
-            logger.debug(f"쿼리 임베딩 생성: '{query_text[:100]}...'")
-            query_embedding = self.embeddings.embed_query(query_text)
-            query_embedding_np = np.array(query_embedding, dtype=np.float32)
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return manifest.get("commit") if manifest.get("spec") == self._spec else None
 
-            if not vector_store.index or vector_store.index.ntotal == 0:
-                logger.info("벡터 저장소 인덱스가 비어 있거나 초기화되지 않았습니다.")
-                return []
-
-            num_vectors = vector_store.index.ntotal
-            doc_score_pairs = []
-
-            logger.debug(f"{num_vectors}개 벡터에 대해 유사도 검색 시작...")
-            for idx in range(num_vectors):
-                docstore_id = vector_store.index_to_docstore_id.get(idx)
-                if docstore_id is None:
-                    logger.warning(
-                        f"인덱스 {idx}에 대한 docstore ID를 찾을 수 없습니다. 건너뜁니다."
-                    )
-                    continue
-
-                doc = vector_store.docstore._dict.get(docstore_id)
-                if doc is None:
-                    logger.warning(
-                        f"docstore ID '{docstore_id}'에 대한 문서를 찾을 수 없습니다. 건너뜁니다."
-                    )
-                    continue
-
-                try:
-                    # FAISS 인덱스에서 벡터를 float32로 재구성해야 할 수 있음
-                    doc_embedding_np = np.array(
-                        vector_store.index.reconstruct(idx), dtype=np.float32
-                    )
-                except Exception as e_reconstruct:
-                    logger.warning(
-                        f"인덱스 {idx}에서 벡터 재구성 실패: {e_reconstruct}. 건너뜁니다."
-                    )
-                    continue
-
-                sim = cosine_similarity(query_embedding_np, doc_embedding_np)
-                doc_score_pairs.append((doc, sim))
-
-            doc_score_pairs.sort(key=lambda x: x[1], reverse=True)
-
-            top_results = doc_score_pairs[:top_k]
-
-            filtered_results = [
-                (doc, score)
-                for doc, score in top_results
-                if score >= similarity_threshold
-            ]
-
-            # searcher.py의 임계값 완화 로직과 유사하게 처리
-            if not filtered_results and similarity_threshold > 0.1 and top_results:
-                logger.info(
-                    f"유사도 임계값({similarity_threshold}) 만족 결과 없어 0.1로 완화 시도."
+    def load(self, repository: RepositoryRef) -> CodeIndex:
+        with self._lock:
+            commit = self.commit_of(repository)
+            if commit is None:
+                self._loaded.pop(repository.key, None)
+                raise IndexNotFoundError(
+                    "저장소 분석 결과가 없습니다. 저장소를 먼저 분석해 주세요."
                 )
-                filtered_results = [
-                    (doc, score) for doc, score in top_results if score >= 0.1
-                ]
+            cached = self._loaded.get(repository.key)
+            if cached is None or cached.commit != commit:
+                cached = self._read(repository.path_in(self._root), commit)
+                self._loaded[repository.key] = cached
+            self._loaded.move_to_end(repository.key)
+            while len(self._loaded) > self._limit:
+                self._loaded.popitem(last=False)
+            return cached
 
-            logger.info(
-                f"문서 검색 완료: 총 {len(doc_score_pairs)}개 중, top_k={top_k} 적용 후 {len(top_results)}개, "
-                f"유사도 임계값({similarity_threshold}) 적용 후 {len(filtered_results)}개 선택됨."
+    def save(
+        self,
+        repository: RepositoryRef,
+        commit: str,
+        chunks: list[CodeChunk],
+        vectors: np.ndarray,
+        documents: dict[str, dict[str, str]],
+    ) -> None:
+        """임시 폴더에 모두 쓴 다음 한 번에 바꾼다. 도중에 멈춰도 이전 인덱스가 남는다."""
+        index = faiss.IndexFlatIP(vectors.shape[1])
+        index.add(vectors)
+
+        target = repository.path_in(self._root)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        suffix = uuid.uuid4().hex
+        staging = target.with_name(f".{target.name}.{suffix}.new")
+        previous = target.with_name(f".{target.name}.{suffix}.old")
+        staging.mkdir()
+        try:
+            # faiss.write_index는 Windows에서 한글이 든 경로를 열지 못한다.
+            (staging / "index.faiss").write_bytes(faiss.serialize_index(index))
+            _write_json(staging / "chunks.json", [asdict(chunk) for chunk in chunks])
+            _write_json(staging / "documents.json", documents)
+            _write_json(
+                staging / "manifest.json", {"spec": self._spec, "commit": commit}
             )
-            return filtered_results
+            with self._lock:
+                if target.exists():
+                    target.rename(previous)
+                staging.rename(target)
+                self._loaded.pop(repository.key, None)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+            shutil.rmtree(previous, ignore_errors=True)
 
-        except EmbeddingError as e_embed:  # embed_query에서 발생 가능
-            logger.error(f"쿼리 임베딩 중 오류 발생: {e_embed}")
-            raise
-        except Exception as e:
-            logger.error(f"문서 검색 중 예기치 않은 오류 발생: {e}", exc_info=True)
-            return []
+    @staticmethod
+    def _read(path: Path, commit: str) -> CodeIndex:
+        chunks = json.loads((path / "chunks.json").read_text(encoding="utf-8"))
+        documents = json.loads((path / "documents.json").read_text(encoding="utf-8"))
+        return CodeIndex(
+            [CodeChunk(**chunk) for chunk in chunks],
+            faiss.deserialize_index(np.fromfile(path / "index.faiss", dtype=np.uint8)),
+            documents,
+            commit,
+        )
+
+
+def _write_json(path: Path, value) -> None:
+    path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
