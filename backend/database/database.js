@@ -1,42 +1,44 @@
-import dotenv from 'dotenv';
 import mysql from 'mysql2/promise';
+import config from '../config.js';
 
-dotenv.config();
-
-const dbConfig = {
-  host: process.env.MYSQL_HOST,
-  port: process.env.MYSQL_PORT,
-  user: process.env.MYSQL_USER,
-  password: process.env.MYSQL_PASSWORD,
-  database: process.env.MYSQL_DATABASE,
-  waitForConnections: true,
+// 시간은 모두 UTC로 저장하고 읽는다. 현지 시간 표시는 화면에서 한다.
+const pool = mysql.createPool({
+  ...config.mysql,
+  charset: 'utf8mb4',
+  timezone: 'Z',
   connectionLimit: 10,
-  queueLimit: 0,
-};
+  waitForConnections: true,
+});
+pool.on('connection', (connection) => {
+  connection.query("SET time_zone = '+00:00'");
+});
 
-// 개발 환경이 아닐 때만 데이터베이스 설정 정보 로깅 (프로덕션에서는 민감 정보 로깅 방지)
-if (process.env.NODE_ENV === 'development') {
-  console.debug('데이터베이스 설정:', {
-    host: dbConfig.host || '설정되지 않음',
-    port: dbConfig.port || '설정되지 않음',
-    user: dbConfig.user || '설정되지 않음',
-    database: dbConfig.database || '설정되지 않음',
-    password: dbConfig.password ? '설정됨' : '설정되지 않음',
-  });
+async function query(sql, params) {
+  const [result] = await pool.query(sql, params);
+  return result;
 }
 
-let connection_pool;
-
-// DB 커넥션 풀 반환 (싱글톤)
-function getConnectionPool() {
-  if (!connection_pool) {
-    connection_pool = mysql.createPool(dbConfig);
-    console.log('DB 커넥션 풀이 성공적으로 생성되었습니다.');
+// 작업 도중 실패하면 앞의 변경까지 되돌린다.
+async function transaction(work) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const result = await work(async (sql, params) => {
+      const [rows] = await connection.query(sql, params);
+      return rows;
+    });
+    await connection.commit();
+    return result;
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
   }
-  return connection_pool;
 }
 
-export default {
-  dbConfig,
-  getConnectionPool,
-};
+async function close() {
+  await pool.end();
+}
+
+export default { query, transaction, close };
