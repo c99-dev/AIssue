@@ -65,14 +65,13 @@ function AnalysisResult({ analysis }) {
           </p>
         )}
         <ul className="space-y-2">
-          {analysis.relatedFiles.map(({ path, githubUrl, relevance }) => (
+          {analysis.relatedFiles.map(({ path, githubUrl }) => (
             <li
               key={path}
               className="flex items-center gap-2 rounded-md border bg-muted/30 p-2 text-sm"
             >
               <Code className="h-4 w-4 shrink-0 text-muted-foreground" />
               <FileLink href={githubUrl}>{path}</FileLink>
-              <Similarity value={relevance} />
             </li>
           ))}
         </ul>
@@ -114,12 +113,11 @@ function Snippet({ snippet }) {
 
   return (
     <div>
-      <div className="flex items-center gap-2 text-sm">
+      <p className="text-sm">
         <FileLink href={snippet.githubUrl}>
           {snippet.file}:{snippet.startLine}-{snippet.endLine}
         </FileLink>
-        <Similarity value={snippet.relevance} />
-      </div>
+      </p>
       <div className="[&_pre]:max-h-96">
         <MarkdownRenderer>
           {`${fence}${getCodeLanguage(snippet.file)}\n${snippet.code}\n${fence}`}
@@ -149,17 +147,9 @@ function FileLink({ href, children }) {
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="min-w-0 flex-1 break-all text-link hover:underline"
+      className="min-w-0 break-all text-link hover:underline"
     >
       {children}
     </a>
-  );
-}
-
-function Similarity({ value }) {
-  return (
-    <span className="shrink-0 text-xs text-muted-foreground">
-      유사도 {value.toFixed(1)}%
-    </span>
   );
 }

@@ -64,7 +64,6 @@ class IssueAnalyzer:
                     "startLine": hit.chunk.start_line,
                     "endLine": hit.chunk.end_line,
                     "code": hit.chunk.content,
-                    "relevance": _percent(hit),
                     "explanation": notes[order] if order < len(notes) else "",
                     "githubUrl": _chunk_url(repository, index.commit, hit),
                 }
@@ -98,7 +97,6 @@ def _related_files(
             hit.chunk.path,
             {
                 "path": hit.chunk.path,
-                "relevance": _percent(hit),
                 "githubUrl": _chunk_url(repository, commit, hit),
             },
         )
@@ -109,10 +107,6 @@ def _chunk_url(repository: RepositoryRef, commit: str, hit: SearchHit) -> str:
     """기본 브랜치가 바뀌어도 같은 줄을 가리키도록 분석한 커밋으로 연결한다."""
     chunk = hit.chunk
     return repository.file_url(commit, chunk.path, chunk.start_line, chunk.end_line)
-
-
-def _percent(hit: SearchHit) -> float:
-    return round(max(hit.similarity, 0.0) * 100, 1)
 
 
 def _parse_json(text: str, required: list[str]) -> dict:

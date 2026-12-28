@@ -430,8 +430,8 @@ describe('이슈', () => {
     solutionSuggestion: '해결',
     commitSha: COMMIT,
     relatedFiles: [
-      { path: 'src/b.py', relevance: 71.5, githubUrl: 'https://github.com/b' },
-      { path: 'src/a.py', relevance: 80, githubUrl: 'https://github.com/a' },
+      { path: 'src/b.py', githubUrl: 'https://github.com/b' },
+      { path: 'src/a.py', githubUrl: 'https://github.com/a' },
     ],
     codeSnippets: [
       {
@@ -439,7 +439,6 @@ describe('이슈', () => {
         startLine: 3,
         endLine: 9,
         code: 'x = 1',
-        relevance: 71.5,
         explanation: '관련 있음',
         githubUrl: 'https://github.com/b#L3-L9',
       },
@@ -486,7 +485,7 @@ describe('이슈', () => {
     // 저장하다 실패해도 요약만 남지 않는다.
     env.flask.on('POST /issue/analyze-issue', {
       ...RESULT,
-      relatedFiles: [{ path: null, relevance: 1, githubUrl: 'x' }],
+      relatedFiles: [{ path: null, githubUrl: 'x' }],
     });
     assert.equal((await request()).status, 500);
 

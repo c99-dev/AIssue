@@ -172,7 +172,7 @@ async function syncOpenIssues(repoId, issues, isComplete) {
 // 요약과 관련 코드를 함께 저장한다. 도중에 실패하면 분석하지 않은 상태로 남는다.
 async function saveAnalysis(issueId, result) {
   const files = result.relatedFiles.map((file) => [
-    issueId, 'file', file.path, file.githubUrl, null, null, null, file.relevance, null,
+    issueId, 'file', file.path, file.githubUrl, null, null, null, null,
   ]);
   const snippets = result.codeSnippets.map((snippet) => [
     issueId,
@@ -182,7 +182,6 @@ async function saveAnalysis(issueId, result) {
     snippet.startLine,
     snippet.endLine,
     snippet.code,
-    snippet.relevance,
     snippet.explanation,
   ]);
 
@@ -192,7 +191,7 @@ async function saveAnalysis(issueId, result) {
       await query(
         `INSERT INTO recommended_code_snippets
            (issue_id, type, file_path, github_url, start_line, end_line, code_snippet,
-            relevance_score, explanation_gpt)
+            explanation_gpt)
          VALUES ?`,
         [[...files, ...snippets]]
       );
@@ -214,7 +213,6 @@ async function findAnalysis(issue) {
     'SELECT * FROM recommended_code_snippets WHERE issue_id = ? ORDER BY recommendation_id',
     [issue.issueId]
   );
-  const relevance = (row) => Number(row.relevance_score);
   return {
     summary: issue.summary,
     suggestion: issue.suggestion,
@@ -225,7 +223,6 @@ async function findAnalysis(issue) {
       .map((row) => ({
         path: row.file_path,
         githubUrl: row.github_url,
-        relevance: relevance(row),
       })),
     codeSnippets: rows
       .filter((row) => row.type === 'snippet')
@@ -235,7 +232,6 @@ async function findAnalysis(issue) {
         startLine: row.start_line,
         endLine: row.end_line,
         code: row.code_snippet,
-        relevance: relevance(row),
         explanation: row.explanation_gpt,
       })),
   };
