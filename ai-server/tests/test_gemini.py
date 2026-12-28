@@ -5,16 +5,19 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from google.genai import types
 
 from app.clients.gemini_client import GeminiClient
+from app.clients.gemini_conversation import Tool, ToolCall
 from app.core.exceptions import ConfigurationError, EmbeddingError, GenerationError
 from app.search.code_chunk import CodeChunk
 from app.search.embedder import CodeEmbedder
 
 
 class FakeModels:
-    def __init__(self, text="답변", merge=False, error=None):
+    def __init__(self, text="답변", merge=False, error=None, content=None):
         self.text, self.merge, self.error = text, merge, error
+        self.content = content
         self.calls = []
 
     def embed_content(self, *, model, contents, config):
@@ -26,10 +29,13 @@ class FakeModels:
         return SimpleNamespace(embeddings=embeddings)
 
     def generate_content(self, *, model, contents, config):
-        self.calls.append((model, contents, config))
+        # 대화는 같은 목록에 이어 붙이므로 보낸 순간의 내용을 남긴다.
+        self.calls.append((model, list(contents), config))
         if self.error:
             raise self.error
-        return SimpleNamespace(text=self.text)
+        return SimpleNamespace(
+            text=self.text, candidates=[SimpleNamespace(content=self.content)]
+        )
 
 
 def service(config, **options):
@@ -146,3 +152,40 @@ def test_동시에_처음_호출해도_클라이언트는_하나다(config, monk
         list(executor.map(gemini.generate, ["질문"] * 8))
 
     assert len(created) == 1
+
+
+def test_도구를_쓰는_대화는_모델이_보낸_내용을_그대로_돌려보낸다(config):
+    answer = types.Content(
+        role="model",
+        parts=[
+            types.Part(
+                function_call=types.FunctionCall(id="1", name="read", args={"a": 1}),
+                thought_signature=b"signature",
+            ),
+            types.Part(function_call=types.FunctionCall(id="2", name="read")),
+        ],
+    )
+    gemini, models = service(config, content=answer)
+    tool = Tool("read", "읽는다", {"type": "object", "properties": {}})
+    conversation = gemini.start_conversation("질문", [tool])
+
+    calls = conversation.request_calls()
+    conversation.add_results([(call, f"결과 {call.id}") for call in calls])
+    conversation.request_calls(only="read")
+
+    assert calls == [ToolCall("read", {"a": 1}, "1"), ToolCall("read", {}, "2")]
+    _, contents, options = models.calls[1]
+    assert contents[1] is answer
+    results = [part.function_response for part in contents[2].parts]
+    assert [(item.id, item.response) for item in results] == [
+        ("1", {"result": "결과 1"}),
+        ("2", {"result": "결과 2"}),
+    ]
+    calling = options.tool_config.function_calling_config
+    assert (calling.mode, calling.allowed_function_names) == ("ANY", ["read"])
+
+
+def test_도구를_부르지_않은_응답은_빈_목록으로_알린다(config):
+    for content in (None, types.Content(role="model", parts=[types.Part(text="답")])):
+        gemini, _ = service(config, content=content)
+        assert gemini.start_conversation("질문", []).request_calls() == []

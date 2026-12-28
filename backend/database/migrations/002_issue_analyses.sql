@@ -7,6 +7,7 @@ CREATE TABLE `issue_analyses` (
   `solution` MEDIUMTEXT NOT NULL,
   `related_files_json` JSON NOT NULL COMMENT '관련 있는 순서',
   `code_snippets_json` JSON NOT NULL COMMENT '관련 있는 순서',
+  `steps_json` JSON NOT NULL DEFAULT (JSON_ARRAY()) COMMENT 'AI가 검색하고 읽은 순서',
   `commit_sha` CHAR(40) NOT NULL COMMENT '분석한 커밋',
   `analyzed_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`issue_id`),

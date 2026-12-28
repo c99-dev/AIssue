@@ -500,7 +500,7 @@ describe('이슈', () => {
     solution: '해결',
     commit_sha: COMMIT,
     related_files: [
-      { path: 'src/b.py', github_url: 'https://github.com/b' },
+      { path: 'src/b.py', reason: '고칠 곳', github_url: 'https://github.com/b' },
       { path: 'src/a.py', github_url: 'https://github.com/a' },
     ],
     code_snippets: [
@@ -513,6 +513,7 @@ describe('이슈', () => {
         github_url: 'https://github.com/b#L3-L9',
       },
     ],
+    steps: [{ type: 'search', target: 'login' }],
   };
 
   test('분석 결과를 저장하고 다음에는 저장된 결과를 돌려준다', async () => {
@@ -534,6 +535,8 @@ describe('이슈', () => {
 
     const detail = await env.call('GET', `/repositories/${repoId}/issues/1`, { user });
     assert.deepEqual(detail.data.data.analysis, first.data.data);
+    assert.deepEqual(first.data.data.steps, RESULT.steps);
+    assert.equal(first.data.data.relatedFiles[0].reason, '고칠 곳');
     assert.deepEqual(
       detail.data.data.analysis.relatedFiles.map((file) => file.path),
       ['src/b.py', 'src/a.py']
@@ -748,6 +751,7 @@ test('예전 구조에 저장한 분석 결과를 새 테이블로 옮긴다', a
 
     const [analyses] = await admin.query('SELECT * FROM issue_analyses');
     assert.equal(analyses.length, 1);
+    assert.deepEqual(analyses[0].steps_json, []);
     assert.deepEqual(analyses[0].related_files_json, [
       { path: 'b.py', githubUrl: 'fb' },
       { path: 'a.py', githubUrl: 'fa' },

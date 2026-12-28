@@ -40,8 +40,25 @@ class CodeIndex:
         self.documents = documents
         self.commit = commit
         self._index = index
+        self._by_path: dict[str, list[CodeChunk]] = defaultdict(list)
+        for chunk in chunks:
+            self._by_path[chunk.path].append(chunk)
         self._keywords: KeywordIndex | None = None
         self._lock = threading.Lock()
+
+    @property
+    def paths(self) -> list[str]:
+        return sorted(self._by_path)
+
+    def lines_of(self, path: str) -> list[str] | None:
+        """조각을 이어 원래 파일을 되살린다. 인덱스에 없는 파일이면 None이다."""
+        if path not in self._by_path:
+            return None
+        chunks = self._by_path[path]
+        lines = [""] * max(chunk.end_line for chunk in chunks)
+        for chunk in chunks:
+            lines[chunk.start_line - 1 : chunk.end_line] = chunk.content.split("\n")
+        return lines
 
     def search(
         self,

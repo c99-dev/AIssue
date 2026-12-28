@@ -6,6 +6,7 @@ function toAnalysis(row) {
     solution: row.solution,
     relatedFiles: row.related_files_json,
     codeSnippets: row.code_snippets_json,
+    steps: row.steps_json,
     commitSha: row.commit_sha,
     analyzedAt: row.analyzed_at,
   };
@@ -19,18 +20,19 @@ async function findByIssueId(issueId) {
   return row ? toAnalysis(row) : null;
 }
 
-async function save(issueId, { summary, solution, relatedFiles, codeSnippets, commitSha }) {
+async function save(issueId, analysis) {
   await Database.query(
     `INSERT INTO issue_analyses
-       (issue_id, summary, solution, related_files_json, code_snippets_json, commit_sha)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+       (issue_id, summary, solution, related_files_json, code_snippets_json, steps_json, commit_sha)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
     [
       issueId,
-      summary,
-      solution,
-      JSON.stringify(relatedFiles),
-      JSON.stringify(codeSnippets),
-      commitSha,
+      analysis.summary,
+      analysis.solution,
+      JSON.stringify(analysis.relatedFiles),
+      JSON.stringify(analysis.codeSnippets),
+      JSON.stringify(analysis.steps),
+      analysis.commitSha,
     ]
   );
 }

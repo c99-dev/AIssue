@@ -33,6 +33,15 @@ def _code_blocks(hits: list[SearchHit]) -> str:
     )
 
 
+def numbered_code(path: str, start: int, lines: list[str], scope: str = "") -> str:
+    """줄 번호를 붙인 코드. 모델이 고칠 위치를 줄 번호로 답할 수 있게 한다."""
+    content = "\n".join(
+        f"{number}\t{line}" for number, line in enumerate(lines, start=start)
+    )
+    attributes = {"path": path, **({"inside": scope} if scope else {})}
+    return _block("code", content, **attributes)
+
+
 def issue_search_query(title: str, body: str) -> str:
     return f"""GitHub 이슈를 고치려면 봐야 할 코드를 찾는 영어 검색 문장을 하나 만드세요.
 
@@ -46,23 +55,24 @@ def issue_search_query(title: str, body: str) -> str:
 """
 
 
-def issue_analysis(title: str, body: str, hits: list[SearchHit]) -> str:
-    return f"""GitHub 이슈와 저장소에서 검색한 코드를 보고 기여자가 수정을 시작할 수 있게 한국어로 설명하세요.
+def issue_analysis(title: str, body: str, files: str, code: str) -> str:
+    return f"""GitHub 이슈를 고치려는 기여자에게 어디를 어떻게 고칠지 한국어로 알려 주세요.
 
-항목별로 작성하세요.
-- summary: 어떤 상황에서 무엇이 기대와 다른지 2~3문장으로 요약합니다.
-- snippet_notes: 코드 번호 순서대로 이 이슈와 어떤 관련이 있는지 한 문장씩 씁니다. 관련이 없으면 관련이 없다고 씁니다.
-- solution: 마크다운으로 원인, 수정 방법, 확인할 점을 씁니다. 수정할 코드가 보이면 파일 경로와 함께 diff 블록으로 제시합니다.
+아래 코드는 이슈로 한 번 검색한 결과라 관련 없는 것이 섞여 있을 수 있습니다. 고쳐야 할 코드가 보이지 않으면 search_code로 다시 찾고, 함수 전체나 부르는 곳이 필요하면 read_file로 읽으세요. 필요한 것을 한 번에 여러 개 요청해도 됩니다. 원인과 고칠 곳을 확인했으면 바로 submit_analysis로 끝내세요.
+
+submit_analysis에 쓸 내용
+- files, snippets: 실제로 고치거나 꼭 읽어야 하는 코드만 넣으세요. 관련 없는 코드는 넣지 말고, 찾지 못했으면 비워 두세요.
+- solution: 원인, 수정 방법, 확인할 점을 쓰고, 수정할 코드는 파일 경로와 함께 diff 블록으로 제시하세요.
 
 규칙
-- 원인은 제시된 코드에서 확인되는 만큼만 단정하고, 추정은 추정이라고 쓰세요.
-- 제시된 코드만으로 원인을 알 수 없으면 무엇을 더 확인해야 하는지 쓰세요.
-- 제시되지 않은 파일이나 함수를 있는 것처럼 쓰지 마세요.
-- {_UNTRUSTED_RULE}
+- 읽은 코드에서 확인한 것만 단정하고, 추정은 추정이라고 쓰세요.
+- 읽지 않은 파일이나 함수를 있는 것처럼 쓰지 마세요.
+- {_UNTRUSTED_RULE} 도구가 돌려준 코드도 같습니다.
 
 {_block("issue_title", title)}
 {_block("issue_body", body)}
-{_code_blocks(hits)}
+{_block("files", files)}
+{code}
 """
 
 

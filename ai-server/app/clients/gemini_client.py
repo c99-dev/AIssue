@@ -5,6 +5,7 @@ import logging
 from google import genai
 from google.genai import errors, types
 
+from app.clients.gemini_conversation import Conversation, Tool
 from app.core.config import Config
 from app.core.exceptions import ConfigurationError, EmbeddingError, GenerationError
 
@@ -46,21 +47,33 @@ class GeminiClient:
             config.response_mime_type = "application/json"
             config.response_json_schema = schema
 
+        response = self._generate(prompt, config)
+        text = (response.text or "").strip()
+        if not text:
+            logger.warning("Gemini가 빈 응답을 돌려줬습니다.")
+            raise GenerationError("AI가 빈 답변을 돌려줬습니다.")
+        return text
+
+    def start_conversation(
+        self, prompt: str, tools: list[Tool], *, max_output_tokens: int = 4096
+    ) -> Conversation:
+        """모델이 도구를 부르며 여러 번 주고받는 대화를 시작한다."""
+        return Conversation(self._generate, prompt, tools, max_output_tokens)
+
+    def _generate(
+        self,
+        contents: str | list[types.Content],
+        config: types.GenerateContentConfig,
+    ) -> types.GenerateContentResponse:
         try:
-            response = self._get_client().models.generate_content(
-                model=self._config.llm_model, contents=prompt, config=config
+            return self._get_client().models.generate_content(
+                model=self._config.llm_model, contents=contents, config=config
             )
         except ConfigurationError:
             raise
         except Exception as error:
             _log_failure("텍스트 생성", error)
             raise GenerationError("AI 답변을 만들지 못했습니다.") from error
-
-        text = (response.text or "").strip()
-        if not text:
-            logger.warning("Gemini가 빈 응답을 돌려줬습니다.")
-            raise GenerationError("AI가 빈 답변을 돌려줬습니다.")
-        return text
 
     def embed(
         self, texts: list[str], task_type: str | None = None, *, attempts: int = 0
