@@ -1,19 +1,17 @@
-import ReactDOM from 'react-dom/client';
+import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
+import { AuthProvider } from './components/auth-provider';
 import { ThemeProvider } from './components/theme-provider';
 import './index.css';
+import './styles/markdown.css';
 
-const root = ReactDOM.createRoot(document.getElementById('root'));
-root.render(
+createRoot(document.getElementById('root')).render(
   <BrowserRouter>
-    <ThemeProvider
-      attribute="class"
-      defaultTheme="light"
-      enableSystem
-      disableTransitionOnChange
-    >
-      <App />
+    <ThemeProvider>
+      <AuthProvider>
+        <App />
+      </AuthProvider>
     </ThemeProvider>
-  </BrowserRouter>
+  </BrowserRouter>,
 );

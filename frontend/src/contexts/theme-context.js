@@ -1,6 +1,3 @@
 import { createContext } from 'react';
 
-export const ThemeProviderContext = createContext({
-  theme: 'system',
-  setTheme: () => null,
-});
+export const ThemeContext = createContext(null);
