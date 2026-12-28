@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Code, Loader2, Sparkles } from 'lucide-react';
-import issueService from '../../services/issueService';
-import { formatDateTime } from '../../utils/format';
-import { getCodeLanguage } from '../../utils/language';
+import issueService from '../../services/issue-service';
+import { formatDateTime } from '../../lib/format';
+import { getCodeLanguage } from '../../lib/language';
 import MarkdownRenderer from '../markdown-renderer';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
-import UsageText from '../usage-text';
+import UsageText from '../usage/usage-text';
 
 // 분석에는 사용량이 들기 때문에 화면을 열 때가 아니라 버튼을 눌렀을 때 시작한다.
 export default function IssueAnalysis({ issue, onAnalyzed }) {
@@ -27,7 +27,7 @@ export default function IssueAnalysis({ issue, onAnalyzed }) {
     }
   };
 
-  if (issue.aiAnalysis) return <AnalysisResult analysis={issue.aiAnalysis} />;
+  if (issue.analysis) return <AnalysisResult analysis={issue.analysis} />;
 
   return (
     <Card className="flex flex-col items-center gap-4 p-8 text-center">
@@ -85,14 +85,14 @@ function AnalysisResult({ analysis }) {
         <div className="space-y-6">
           {analysis.codeSnippets.map((snippet) => (
             <Snippet
-              key={`${snippet.file}:${snippet.startLine}`}
+              key={`${snippet.path}:${snippet.startLine}`}
               snippet={snippet}
             />
           ))}
         </div>
       </Section>
       <Section title="해결 제안">
-        <MarkdownRenderer>{analysis.suggestion}</MarkdownRenderer>
+        <MarkdownRenderer>{analysis.solution}</MarkdownRenderer>
       </Section>
       <p className="border-t pt-4 text-xs text-muted-foreground">
         {formatDateTime(analysis.analyzedAt)}에 커밋{' '}
@@ -115,12 +115,12 @@ function Snippet({ snippet }) {
     <div>
       <p className="text-sm">
         <FileLink href={snippet.githubUrl}>
-          {snippet.file}:{snippet.startLine}-{snippet.endLine}
+          {snippet.path}:{snippet.startLine}-{snippet.endLine}
         </FileLink>
       </p>
       <div className="[&_pre]:max-h-96">
         <MarkdownRenderer>
-          {`${fence}${getCodeLanguage(snippet.file)}\n${snippet.code}\n${fence}`}
+          {`${fence}${getCodeLanguage(snippet.path)}\n${snippet.code}\n${fence}`}
         </MarkdownRenderer>
       </div>
       {snippet.explanation && (

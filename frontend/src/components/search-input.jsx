@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react';
-import { cn } from '../lib/utils';
+import { cn } from '../lib/cn';
 import { Input } from './ui/input';
 
 export default function SearchInput({ label, value, onChange, className }) {

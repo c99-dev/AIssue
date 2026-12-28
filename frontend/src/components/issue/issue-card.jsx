@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Pin } from 'lucide-react';
-import { cn } from '../../lib/utils';
-import { formatDate, formatDateTime } from '../../utils/format';
+import { cn } from '../../lib/cn';
+import { formatDate, formatDateTime } from '../../lib/format';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';

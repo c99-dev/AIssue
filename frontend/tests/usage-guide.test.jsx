@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import UsageGuide from '../src/components/usage-guide';
-import accountService from '../src/services/accountService';
+import UsageGuide from '../src/components/usage/usage-guide';
+import accountService from '../src/services/account-service';
 
 const usage = (limits) =>
   ['repository_analysis', 'issue_analysis', 'chat_message'].map(

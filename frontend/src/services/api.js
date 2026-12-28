@@ -23,16 +23,16 @@ export function onSessionExpired(handler) {
   handleSessionExpired = handler;
 }
 
-async function send(path, { method = 'GET', body } = {}) {
+async function send(path, { method = 'GET', body: requestBody } = {}) {
   let response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       headers: {
-        ...(body && { 'Content-Type': 'application/json' }),
+        ...(requestBody && { 'Content-Type': 'application/json' }),
         ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
       },
-      body: body && JSON.stringify(body),
+      body: requestBody && JSON.stringify(requestBody),
     });
   } catch {
     throw new ApiError(
@@ -42,12 +42,14 @@ async function send(path, { method = 'GET', body } = {}) {
     );
   }
 
-  const data = await response.json().catch(() => null);
-  if (response.ok && data) return data;
+  // 돌려줄 내용이 없는 요청은 204로 응답한다.
+  if (response.status === 204) return null;
+  const body = await response.json().catch(() => null);
+  if (response.ok && body) return body.data;
   throw new ApiError(
     response.status,
-    data?.errorType,
-    data?.message ?? '서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.',
+    body?.errorType,
+    body?.message ?? '서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.',
   );
 }
 

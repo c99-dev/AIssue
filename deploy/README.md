@@ -70,7 +70,7 @@ sudo env TAG=$(cat current-tag) docker compose exec -T mysql \
   sh -c 'mysqldump --no-tablespaces -u aissue -p"$MYSQL_PASSWORD" aissue' > backup.sql
 ```
 
-`schema.sql`은 없는 테이블만 만듭니다. 있는 테이블의 구조를 바꿀 때는 배포 전에 `ALTER` 문을 실행합니다. 인덱스와 작업 기록은 `ai-data` 볼륨에 있고, 지워져도 저장소를 다시 분석하면 됩니다.
+테이블 구조는 배포할 때 `backend/database/migrations`에서 아직 실행하지 않은 파일만 번호 순서대로 실행합니다. 새 버전이 실패하면 이전 이미지로 돌아가므로, 이전 버전이 쓰는 열과 테이블은 같은 배포에서 지우지 않습니다. 인덱스와 작업 기록은 `ai-data` 볼륨에 있고, 지워져도 저장소를 다시 분석하면 됩니다.
 
 ## 로컬에서 전체 실행
 

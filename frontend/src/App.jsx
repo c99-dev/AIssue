@@ -1,22 +1,22 @@
 import { lazy, useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import AppLayout from './components/app-layout';
+import AppLayout from './components/layout/app-layout';
 import { useAuth } from './hooks/use-auth';
-import CookiePolicyPage from './pages/CookiePolicyPage';
-import HomePage from './pages/HomePage';
-import LoginPage from './pages/LoginPage';
-import OAuthCallback from './pages/OAuthCallback';
-import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
-import TermsOfServicePage from './pages/TermsOfServicePage';
+import CookiePolicyPage from './pages/cookie-policy-page';
+import HomePage from './pages/home-page';
+import LoginPage from './pages/login-page';
+import OAuthCallback from './pages/oauth-callback-page';
+import PrivacyPolicyPage from './pages/privacy-policy-page';
+import TermsOfServicePage from './pages/terms-of-service-page';
 
 // 로그인한 뒤에 쓰는 화면은 필요할 때 받는다.
-const DashboardPage = lazy(() => import('./pages/DashboardPage'));
-const IssuePage = lazy(() => import('./pages/IssuePage'));
-const IssuesPage = lazy(() => import('./pages/IssuesPage'));
-const ProfilePage = lazy(() => import('./pages/ProfilePage'));
-const RepositoriesPage = lazy(() => import('./pages/RepositoriesPage'));
-const RepositoryPage = lazy(() => import('./pages/RepositoryPage'));
-const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const DashboardPage = lazy(() => import('./pages/dashboard-page'));
+const IssuePage = lazy(() => import('./pages/issue-page'));
+const IssuesPage = lazy(() => import('./pages/issues-page'));
+const ProfilePage = lazy(() => import('./pages/profile-page'));
+const RepositoriesPage = lazy(() => import('./pages/repositories-page'));
+const RepositoryPage = lazy(() => import('./pages/repository-page'));
+const SettingsPage = lazy(() => import('./pages/settings-page'));
 
 export default function App() {
   const { user } = useAuth();

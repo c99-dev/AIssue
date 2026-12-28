@@ -1,4 +1,4 @@
-import { getLanguageColor } from '../../utils/language';
+import { getLanguageColor } from '../../lib/language';
 
 const VISIBLE_COUNT = 5;
 

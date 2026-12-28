@@ -1,4 +1,4 @@
-import { cn } from '../../lib/utils';
+import { cn } from '../../lib/cn';
 
 export function Progress({ value, label, className }) {
   const percent = Math.min(Math.max(value, 0), 100);

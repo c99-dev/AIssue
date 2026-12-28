@@ -24,9 +24,11 @@ npm run build
 | 폴더 | 내용 |
 |---|---|
 | `src/pages` | 경로마다 하나씩 있는 화면. 로그인 뒤의 화면은 필요할 때 내려받습니다. |
-| `src/components` | 저장소·이슈 화면 조각과 공통 UI |
+| `src/components` | 화면 조각. `layout`(틀과 메뉴), `repository`, `issue`, `usage`, `ui`(버튼 같은 기본 요소)로 나눕니다. |
+| `src/contexts` | 여러 화면이 함께 쓰는 로그인 상태, 알림, 테마 |
+| `src/hooks` | context 사용, 데이터 조회, 입력 지연 |
 | `src/services` | API 호출 |
-| `src/hooks` | 로그인 상태, 데이터 조회, 알림, 테마 |
+| `src/lib` | 날짜 표시처럼 화면과 무관한 함수 |
 
 - access token은 메모리에만 두고, 만료되면 한 번 갱신한 뒤 요청을 다시 보냅니다.
 - 이슈와 AI 답변은 외부에서 온 마크다운이라 HTML을 정화한 뒤 표시합니다.

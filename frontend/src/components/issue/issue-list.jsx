@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
-import issueService from '../../services/issueService';
+import issueService from '../../services/issue-service';
 import { EmptyState, ErrorMessage, Loading } from '../state-message';
 import { Button } from '../ui/button';
 import IssueCard from './issue-card';

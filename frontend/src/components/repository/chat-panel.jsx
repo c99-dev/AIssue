@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useFetch } from '../../hooks/use-fetch';
-import { cn } from '../../lib/utils';
-import chatbotService from '../../services/chatbotService';
+import { cn } from '../../lib/cn';
+import chatService from '../../services/chat-service';
 import ConfirmDialog from '../confirm-dialog';
 import MarkdownRenderer from '../markdown-renderer';
 import { ErrorMessage, Loading } from '../state-message';
@@ -15,13 +15,13 @@ import {
   CardTitle,
 } from '../ui/card';
 import { Input } from '../ui/input';
-import UsageText from '../usage-text';
+import UsageText from '../usage/usage-text';
 
 const MAX_LENGTH = 1000;
 
 export default function ChatPanel({ repoId }) {
   const { data, error, loading, reload, setData } = useFetch(
-    useCallback(() => chatbotService.getMessages(repoId), [repoId]),
+    useCallback(() => chatService.getMessages(repoId), [repoId]),
   );
   const [input, setInput] = useState('');
   const [pendingQuestion, setPendingQuestion] = useState(null);
@@ -44,11 +44,11 @@ export default function ChatPanel({ repoId }) {
     setSendError(null);
     setPendingQuestion(question);
     try {
-      const { answer, sources } = await chatbotService.ask(repoId, question);
+      const { answer, sources } = await chatService.ask(repoId, question);
       setData((messages) => [
         ...messages,
-        { senderType: 'User', content: question },
-        { senderType: 'Agent', content: answer, sources },
+        { role: 'user', content: question },
+        { role: 'assistant', content: answer, sources },
       ]);
     } catch (failure) {
       // 실패한 질문은 저장되지 않으므로 다시 보낼 수 있게 되돌린다.
@@ -60,7 +60,7 @@ export default function ChatPanel({ repoId }) {
   };
 
   const handleReset = async () => {
-    await chatbotService.reset(repoId);
+    await chatService.reset(repoId);
     setData(() => []);
   };
 
@@ -93,14 +93,14 @@ export default function ChatPanel({ repoId }) {
           aria-live="polite"
           className="flex h-[55dvh] min-h-72 flex-col gap-4 overflow-y-auto rounded-lg bg-muted p-4"
         >
-          <Message senderType="Agent">
+          <Message role="assistant">
             이 저장소에 대해 물어보세요. 기여 방법, 실행 방법, 특정 기능이
             구현된 위치 등을 답할 수 있습니다.
           </Message>
           {data.map((message, index) => (
             <Message
               key={message.messageId ?? `new-${index}`}
-              senderType={message.senderType}
+              role={message.role}
               sources={message.sources}
             >
               {message.content}
@@ -108,8 +108,8 @@ export default function ChatPanel({ repoId }) {
           ))}
           {pendingQuestion && (
             <>
-              <Message senderType="User">{pendingQuestion}</Message>
-              <Message senderType="Agent">답변을 작성하고 있습니다...</Message>
+              <Message role="user">{pendingQuestion}</Message>
+              <Message role="assistant">답변을 작성하고 있습니다...</Message>
             </>
           )}
         </div>
@@ -147,8 +147,8 @@ export default function ChatPanel({ repoId }) {
   );
 }
 
-function Message({ senderType, sources = [], children }) {
-  const isUser = senderType === 'User';
+function Message({ role, sources = [], children }) {
+  const isUser = role === 'user';
   return (
     <div
       className={cn(

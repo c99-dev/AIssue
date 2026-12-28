@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import accountService from '../services/accountService';
+import accountService from '../services/account-service';
 
 // 남은 횟수를 보여 주는 데 쓸 계정 정보. refreshKey가 바뀔 때마다 다시 확인한다.
 export function useAccount(refreshKey) {

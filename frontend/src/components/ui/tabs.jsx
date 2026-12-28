@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { cn } from '../../lib/utils';
+import { cn } from '../../lib/cn';
 
 const TabsContext = createContext(null);
 

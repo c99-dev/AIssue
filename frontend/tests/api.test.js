@@ -29,24 +29,24 @@ describe('API 요청', () => {
   it('토큰이 만료되면 갱신한 토큰으로 다시 요청한다', async () => {
     stubServer((path, { headers }) => {
       if (path === '/auth/token/refresh') {
-        return json(200, { accessToken: 'new', user: {} });
+        return json(200, { data: { accessToken: 'new', user: {} } });
       }
       return headers.Authorization === 'Bearer new'
         ? json(200, { data: 'ok' })
         : expired();
     });
 
-    await expect(request('/account')).resolves.toEqual({ data: 'ok' });
+    await expect(request('/account')).resolves.toBe('ok');
     expect(sessionExpired).not.toHaveBeenCalled();
   });
 
   it('여러 요청이 동시에 만료돼도 한 번만 갱신한다', async () => {
     const fetchMock = stubServer((path, { headers }) => {
       if (path === '/auth/token/refresh') {
-        return json(200, { accessToken: 'new', user: {} });
+        return json(200, { data: { accessToken: 'new', user: {} } });
       }
       return headers.Authorization === 'Bearer new'
-        ? json(200, { path })
+        ? json(200, { data: path })
         : expired();
     });
 
@@ -77,6 +77,11 @@ describe('API 요청', () => {
 
     await expect(request('/account')).rejects.toMatchObject({ status: 500 });
     expect(sessionExpired).not.toHaveBeenCalled();
+  });
+
+  it('돌려줄 내용이 없는 응답은 null로 받는다', async () => {
+    stubServer(() => new Response(null, { status: 204 }));
+    await expect(request('/auth/logout')).resolves.toBeNull();
   });
 
   it('서버가 보낸 오류 종류와 문구를 그대로 전달한다', async () => {

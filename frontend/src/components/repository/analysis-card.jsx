@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import repositoryService from '../../services/repositoryService';
-import { formatRemaining } from '../../utils/format';
+import repositoryService from '../../services/repository-service';
+import { formatRemaining } from '../../lib/format';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import {

@@ -1,4 +1,4 @@
-import { formatDateTime } from '../../utils/format';
+import { formatDateTime } from '../../lib/format';
 import MarkdownRenderer from '../markdown-renderer';
 import { Card } from '../ui/card';
 import { IssueLabels } from './issue-labels';
@@ -32,7 +32,7 @@ function Comments({ comments }) {
       {comments.map((comment) => (
         <article key={comment.commentId} className="rounded-lg border">
           <div className="border-b bg-muted/50 px-4 py-2">
-            <Author name={comment.user} createdAt={comment.createdAt} />
+            <Author name={comment.author} createdAt={comment.createdAt} />
           </div>
           <div className="p-4">
             <MarkdownRenderer>{comment.body}</MarkdownRenderer>

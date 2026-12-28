@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react';
-import { formatDateTime } from '../../utils/format';
+import { formatDateTime } from '../../lib/format';
 import MarkdownRenderer from '../markdown-renderer';
 import { Button } from '../ui/button';
 import {
@@ -34,7 +34,7 @@ export default function RepositoryOverview({ repository }) {
         </CardHeader>
         <CardContent className="space-y-4">
           <MarkdownRenderer>
-            {repository.readmeSummaryGpt ??
+            {repository.readmeSummary ??
               repository.description ??
               '요약할 README가 없습니다.'}
           </MarkdownRenderer>

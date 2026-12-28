@@ -7,9 +7,9 @@ import {
   Star,
   Trash2,
 } from 'lucide-react';
-import { cn } from '../../lib/utils';
-import { formatDate } from '../../utils/format';
-import { getLanguageColor } from '../../utils/language';
+import { cn } from '../../lib/cn';
+import { formatDate } from '../../lib/format';
+import { getLanguageColor } from '../../lib/language';
 import { Button } from '../ui/button';
 import {
   Card,

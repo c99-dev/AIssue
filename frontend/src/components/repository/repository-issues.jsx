@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { useFetch } from '../../hooks/use-fetch';
-import repositoryService from '../../services/repositoryService';
+import repositoryService from '../../services/repository-service';
 import IssueCard from '../issue/issue-card';
 import { EmptyState, ErrorMessage, Loading } from '../state-message';
 

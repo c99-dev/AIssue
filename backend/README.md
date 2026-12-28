@@ -25,14 +25,19 @@ npm run usage:reset -- <GitHub 사용자 이름>   # 사용 횟수 초기화
 
 ## 구조
 
-`routes → controllers → services → models` 순서로 호출합니다.
+`routes → controllers → services → models` 순서로 호출합니다. 화면은 React가 그리므로 MVC의 View는 JSON 응답입니다.
 
 | 폴더 | 내용 |
 |---|---|
-| `routes`, `controllers` | 경로와 입력 검사 |
-| `services` | GitHub·분석 서버 호출, 분석 흐름, 사용 한도, 알림 |
-| `models`, `database` | SQL과 테이블 구조 |
+| `routes` | 주소와 필요한 권한 |
+| `controllers` | 요청 값 검사와 응답. 업무 규칙과 SQL을 두지 않습니다. |
+| `services` | 업무 규칙. 분석 흐름, 사용 한도, 알림 |
+| `models` | SQL. 결과를 화면에 쓰는 이름으로 바꿔 돌려줍니다. |
+| `clients` | GitHub와 분석 서버 호출 |
 | `middlewares` | 인증, 요청 제한, 오류 응답 |
+| `database/migrations` | 번호 순서대로 한 번씩 실행하는 테이블 구조 변경 |
+
+성공 응답은 `{ data }`이고 돌려줄 내용이 없으면 204입니다. 오류 응답은 `{ message, errorType }`입니다.
 
 ## 알아 둘 점
 

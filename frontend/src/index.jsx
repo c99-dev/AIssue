@@ -1,8 +1,8 @@
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
-import { AuthProvider } from './components/auth-provider';
-import { ThemeProvider } from './components/theme-provider';
+import { AuthProvider } from './contexts/auth-provider';
+import { ThemeProvider } from './contexts/theme-provider';
 import './index.css';
 import './styles/markdown.css';
 

@@ -7,7 +7,7 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AnalysisCard from '../src/components/repository/analysis-card';
-import repositoryService from '../src/services/repositoryService';
+import repositoryService from '../src/services/repository-service';
 
 const analyzing = {
   repoId: 1,
