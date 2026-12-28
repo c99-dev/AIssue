@@ -2,6 +2,7 @@ import IssueModel from '../models/Issue.js';
 import IssueAnalysisService from '../services/issueAnalysisService.js';
 import { notFound } from '../utils/errors.js';
 import {
+  parseBoolean,
   parseId,
   parseIssueState,
   parsePaging,
@@ -34,6 +35,15 @@ async function saveRecentIssue(req, res) {
   res.json({ success: true });
 }
 
+async function updatePin(req, res) {
+  const issueId = parseId(req.params.issueId, '이슈 ID');
+  const isPinned = parseBoolean(req.body?.isPinned, 'isPinned');
+  if (!(await IssueModel.updatePin(req.user.userId, issueId, isPinned))) {
+    throw notFound('이슈를 찾을 수 없습니다.', 'ISSUE_NOT_FOUND');
+  }
+  res.json({ success: true, isPinned });
+}
+
 async function analyzeIssue(req, res) {
   const aiAnalysis = await IssueAnalysisService.analyze({
     userId: req.user.userId,
@@ -43,4 +53,10 @@ async function analyzeIssue(req, res) {
   res.json({ success: true, data: aiAnalysis });
 }
 
-export default { getMyIssues, getRecentIssues, saveRecentIssue, analyzeIssue };
+export default {
+  getMyIssues,
+  getRecentIssues,
+  saveRecentIssue,
+  updatePin,
+  analyzeIssue,
+};

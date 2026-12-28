@@ -142,6 +142,14 @@ CREATE TABLE IF NOT EXISTS `user_recent_issues` (
   CONSTRAINT `FK_user_recent_issues_issues` FOREIGN KEY (`issue_id`) REFERENCES `issues` (`issue_id`) ON DELETE CASCADE
 );
 
+CREATE TABLE IF NOT EXISTS `user_pinned_issues` (
+  `user_id` BIGINT NOT NULL,
+  `issue_id` BIGINT NOT NULL,
+  PRIMARY KEY (`user_id`, `issue_id`),
+  CONSTRAINT `FK_user_pinned_issues_users` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE,
+  CONSTRAINT `FK_user_pinned_issues_issues` FOREIGN KEY (`issue_id`) REFERENCES `issues` (`issue_id`) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS `chat_bot_conversations` (
   `conversation_id` BIGINT NOT NULL AUTO_INCREMENT,
   `user_id` BIGINT NOT NULL,

@@ -26,8 +26,13 @@ function toIssue(row) {
     createdAtGithub: row.created_at_github,
     updatedAtGithub: row.updated_at_github,
     ...(row.viewed_at && { viewedAt: row.viewed_at }),
+    ...('is_pinned' in row && { isPinned: Boolean(row.is_pinned) }),
   };
 }
+
+// 고정한 이슈를 목록 맨 위에 둔다. 사용자 번호를 하나 바인딩한다.
+const PIN_JOIN =
+  'LEFT JOIN user_pinned_issues p ON p.issue_id = i.issue_id AND p.user_id = ?';
 
 function searchFilter(search) {
   if (!search) return { sql: '', params: [] };
@@ -54,14 +59,15 @@ async function findByRepository(repoId, state) {
 async function findByUser(userId, { state, search, limit, offset }) {
   const filter = searchFilter(search);
   const rows = await Database.query(
-    `SELECT ${LIST_COLUMNS}
+    `SELECT ${LIST_COLUMNS}, p.issue_id IS NOT NULL AS is_pinned
      FROM user_tracked_repositories t
      JOIN repositories r ON r.repo_id = t.repo_id
      JOIN issues i ON i.repo_id = r.repo_id
+     ${PIN_JOIN}
      WHERE t.user_id = ? ${state ? 'AND i.state = ?' : ''}${filter.sql}
-     ORDER BY i.created_at_github DESC, i.issue_id DESC
+     ORDER BY is_pinned DESC, i.created_at_github DESC, i.issue_id DESC
      LIMIT ? OFFSET ?`,
-    [userId, ...(state ? [state] : []), ...filter.params, limit, offset]
+    [userId, userId, ...(state ? [state] : []), ...filter.params, limit, offset]
   );
   return rows.map(toIssue);
 }
@@ -69,14 +75,15 @@ async function findByUser(userId, { state, search, limit, offset }) {
 async function findRecent(userId, { search, limit, offset }) {
   const filter = searchFilter(search);
   const rows = await Database.query(
-    `SELECT ${LIST_COLUMNS}, v.viewed_at
+    `SELECT ${LIST_COLUMNS}, v.viewed_at, p.issue_id IS NOT NULL AS is_pinned
      FROM user_recent_issues v
      JOIN issues i ON i.issue_id = v.issue_id
      JOIN repositories r ON r.repo_id = i.repo_id
+     ${PIN_JOIN}
      WHERE v.user_id = ?${filter.sql}
-     ORDER BY v.viewed_at DESC, i.issue_id DESC
+     ORDER BY is_pinned DESC, v.viewed_at DESC, i.issue_id DESC
      LIMIT ? OFFSET ?`,
-    [userId, ...filter.params, limit, offset]
+    [userId, userId, ...filter.params, limit, offset]
   );
   return rows.map(toIssue);
 }
@@ -90,6 +97,21 @@ async function saveRecent(userId, issueId) {
     [userId, issueId]
   );
   return affectedRows > 0;
+}
+
+// 없는 이슈 번호면 false
+async function updatePin(userId, issueId, isPinned) {
+  const [issue] = await Database.query('SELECT 1 FROM issues WHERE issue_id = ?', [
+    issueId,
+  ]);
+  if (!issue) return false;
+  await Database.query(
+    isPinned
+      ? 'INSERT IGNORE INTO user_pinned_issues (user_id, issue_id) VALUES (?, ?)'
+      : 'DELETE FROM user_pinned_issues WHERE user_id = ? AND issue_id = ?',
+    [userId, issueId]
+  );
+  return true;
 }
 
 async function findByNumber(repoId, issueNumber) {
@@ -224,6 +246,7 @@ export default {
   findByUser,
   findRecent,
   saveRecent,
+  updatePin,
   findByNumber,
   syncOpenIssues,
   saveAnalysis,

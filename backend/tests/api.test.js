@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
-import jwt from 'jsonwebtoken';
 import { INTERNAL_TOKEN, startEnvironment, waitFor } from './environment.js';
 
 const REPO_URL = 'https://github.com/pallets/flask';
@@ -122,7 +121,11 @@ describe('로그인', () => {
     });
 
     assert.equal(response.status, 200);
-    assert.equal(jwt.decode(response.data.accessToken).username, 'octocat');
+    assert.deepEqual(response.data.user, { username: 'octocat', avatarUrl: 'a.png' });
+    const account = await env.call('GET', '/account', {
+      headers: { Authorization: `Bearer ${response.data.accessToken}` },
+    });
+    assert.equal(account.data.data.username, 'octocat');
     for (const name of ['githubAccessToken', 'refreshToken']) {
       assert.match(cookieOf(response, name), /HttpOnly; Secure; SameSite=Lax/);
     }
@@ -514,6 +517,20 @@ describe('이슈', () => {
     const recent = await env.call('GET', '/issues/recent?search=flask', { user });
     assert.equal(recent.data.data[0].githubIssueNumber, 1);
     assert.ok(recent.data.data[0].viewedAt);
+
+    // 고정한 이슈는 다시 불러와도 맨 위에 있다.
+    const before = (await list(user)).data.data.map((issue) => issue.issueId);
+    const pin = (issueId, isPinned) =>
+      env.call('PATCH', `/issues/${issueId}/pin`, { user, body: { isPinned } });
+    await pin(before[1], true);
+    const pinned = (await list(user)).data.data;
+    assert.deepEqual(
+      pinned.map((issue) => [issue.issueId, issue.isPinned]),
+      [[before[1], true], [before[0], false]]
+    );
+    await pin(before[1], false);
+    assert.deepEqual((await list(user)).data.data.map((issue) => issue.issueId), before);
+    assert.equal((await pin(999999, true)).status, 404);
   });
 });
 

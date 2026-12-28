@@ -35,12 +35,16 @@ async function callback(req, res) {
   const options = { ...cookieOptions, maxAge: SESSION_TTL_MS };
   res.cookie('githubAccessToken', session.githubAccessToken, options);
   res.cookie('refreshToken', session.refreshToken, options);
-  res.json({ success: true, accessToken: session.accessToken });
+  res.json({
+    success: true,
+    accessToken: session.accessToken,
+    user: session.user,
+  });
 }
 
 async function refreshAccessToken(req, res) {
-  const accessToken = await AuthService.refresh(req.cookies.refreshToken);
-  res.json({ success: true, accessToken });
+  const session = await AuthService.refresh(req.cookies.refreshToken);
+  res.json({ success: true, ...session });
 }
 
 // access token이 만료돼도 로그아웃할 수 있게 쿠키만 사용한다.

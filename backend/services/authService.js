@@ -60,21 +60,17 @@ async function login({ code, state, expectedState }) {
     hashToken(refreshToken),
     new Date(Date.now() + SESSION_TTL_MS)
   );
-  return { accessToken: signAccessToken(user), refreshToken, githubAccessToken };
+  return { ...createSession(user), refreshToken, githubAccessToken };
 }
 
-function signAccessToken(user) {
-  return jwt.sign(
-    {
-      userId: user.userId,
-      githubId: user.githubId,
-      username: user.username,
-      email: user.email,
-      avatarUrl: user.avatarUrl,
-    },
-    config.jwtSecret,
-    { expiresIn: ACCESS_TOKEN_TTL }
-  );
+// 화면에 줄 access token과 상단 메뉴에 보일 사용자 정보
+function createSession({ userId, username, avatarUrl }) {
+  return {
+    accessToken: jwt.sign({ userId }, config.jwtSecret, {
+      expiresIn: ACCESS_TOKEN_TTL,
+    }),
+    user: { username, avatarUrl },
+  };
 }
 
 // 로그인 쿠키의 주인을 찾는다.
@@ -93,7 +89,7 @@ async function findSessionUser(refreshToken) {
 }
 
 async function refresh(refreshToken) {
-  return signAccessToken(await findSessionUser(refreshToken));
+  return createSession(await findSessionUser(refreshToken));
 }
 
 async function logout({ refreshToken, githubAccessToken }) {

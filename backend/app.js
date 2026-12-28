@@ -1,8 +1,6 @@
 import cookieParser from 'cookie-parser';
-import cors from 'cors';
 import express from 'express';
 import morgan from 'morgan';
-import config from './config.js';
 import Database from './database/database.js';
 import errorHandler, { notFoundHandler } from './middlewares/errorHandler.js';
 import { generalLimit } from './middlewares/rateLimit.js';
@@ -22,7 +20,7 @@ app.get('/healthz', async (req, res) => {
 morgan.token('path', (req) => req.originalUrl.split('?')[0]);
 app.use(morgan(':method :path :status :response-time ms'));
 app.use(generalLimit);
-app.use(cors({ origin: config.frontendUrl, credentials: true }));
+// 화면과 API는 같은 주소를 쓰므로 CORS를 열지 않는다.
 app.use(cookieParser());
 app.use(express.json());
 
