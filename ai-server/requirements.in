@@ -1,0 +1,10 @@
+Flask
+flask-restx
+gunicorn
+python-dotenv
+requests
+
+google-genai
+faiss-cpu
+numpy
+langchain-text-splitters
