@@ -42,44 +42,56 @@ FILE_RANKS = (1, 3, 5)
 
 
 class CachedGemini(GeminiService):
-    """같은 입력을 다시 부르지 않는다. 여러 커밋에 걸쳐 같은 코드가 대부분이다."""
+    """한 번 받은 결과를 저장해 다시 쓴다.
 
-    def __init__(self, config: Config, path: Path, *, dry_run: bool):
+    문항마다 커밋이 달라도 코드는 대부분 같다. 여러 문항이 같은 코드를 동시에 요청하지
+    않도록 embed는 없는 것을 모아 두기만 하고, embed_missing이 한 번씩 호출한다.
+    """
+
+    def __init__(self, config: Config, path: Path, *, offline: bool):
         super().__init__(config)
-        self._dry_run = dry_run
+        self._offline = offline
         self._lock = threading.Lock()
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value BLOB)"
         )
-        self.missing: dict[str, int] = {}
+        self.missing: dict[str, str] = {}
 
     def embed(self, texts, task_type=None):
-        keys = [
-            _key(self._config.embedding_model, self._config.embedding_dimension, text)
-            for text in texts
-        ]
-        known = {key: self._get(key) for key in keys}
-        todo = {
-            key: text
-            for key, text in zip(keys, texts, strict=True)
-            if known[key] is None
-        }
-        if self._dry_run:
-            self.missing.update({key: len(text) for key, text in todo.items()})
-            return [[1.0] + [0.0] * (self._config.embedding_dimension - 1)] * len(texts)
-        if todo:
-            vectors = super().embed(list(todo.values()), task_type)
-            for key, vector in zip(todo, vectors, strict=True):
-                known[key] = np.asarray(vector, dtype=np.float32).tobytes()
-                self._put(key, known[key])
-        return [np.frombuffer(known[key], dtype=np.float32) for key in keys]
+        dimension = self._config.embedding_dimension
+        vectors = []
+        for text in texts:
+            key = _key(self._config.embedding_model, dimension, text)
+            value = self._get(key)
+            if value is None:
+                self.missing[key] = text
+                vectors.append(np.ones(dimension, dtype=np.float32))
+            else:
+                vectors.append(np.frombuffer(value, dtype=np.float32))
+        return vectors
+
+    def embed_missing(self) -> None:
+        items = list(self.missing.items())
+        size = self._config.embedding_batch_size
+        batches = [items[start : start + size] for start in range(0, len(items), size)]
+
+        def embed_batch(batch: list[tuple[str, str]]) -> None:
+            vectors = super(CachedGemini, self).embed([text for _, text in batch])
+            for (key, _), vector in zip(batch, vectors, strict=True):
+                self._put(key, np.asarray(vector, dtype=np.float32).tobytes())
+
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            for done, _ in enumerate(executor.map(embed_batch, batches), start=1):
+                if done % 20 == 0 or done == len(batches):
+                    print(f"임베딩 {done}/{len(batches)}", flush=True)
+        self.missing.clear()
 
     def generate(self, prompt, **options):
         key = _key(self._config.llm_model, prompt)
         value = self._get(key)
         if value is None:
-            if self._dry_run:
+            if self._offline:
                 return '{"query": "-"}'
             value = super().generate(prompt, **options)
             self._put(key, value)
@@ -217,14 +229,20 @@ def main() -> None:
     cache.mkdir(parents=True, exist_ok=True)
     modes = tuple(mode for mode in MODES if mode in options.modes)
     cases = load_cases(cache, options.repository)
-    gemini = CachedGemini(config, cache / "gemini.db", dry_run=options.estimate)
+    gemini = CachedGemini(config, cache / "gemini.db", offline=options.estimate)
     evaluator = Evaluator(config, gemini, cache)
-    ranks = run(cases, lambda case: evaluator.rankings(case, modes), workers=4)
 
+    def measure() -> dict:
+        return run(cases, lambda case: evaluator.rankings(case, modes), workers=4)
+
+    ranks = measure()
     if options.estimate:
-        characters = sum(gemini.missing.values())
+        characters = sum(map(len, gemini.missing.values()))
         print(f"새로 임베딩할 조각 {len(gemini.missing):,}개, {characters:,}자")
         return
+    if gemini.missing:
+        gemini.embed_missing()
+        ranks = measure()
 
     summary = {
         mode: summarize([rank[mode] for rank in ranks.values()]) for mode in modes
