@@ -1,54 +1,48 @@
-# AIssue Backend (Express)
+# AIssue API 서버
 
-AIssue는 GitHub 이슈를 AI로 분석하여 자동으로 해결책을 제안하는 시스템입니다.  
-이 저장소는 Node.js(Express) 기반의 백엔드 서버를 제공합니다.
+로그인, 저장소와 이슈 데이터, 사용 한도, 알림을 맡는 Express 서버입니다. 코드 분석은 [`ai-server`](../ai-server)에 요청합니다.
 
-## 🚀 실행 방법
+## 실행
+
+Node.js 22.18 이상과 MySQL 8.4가 필요합니다.
 
 ```bash
 npm install
-npm run dev
+cp .env.example .env   # 값을 채운다
+npm run db:setup       # 테이블과 라이선스 설명을 넣는다
+npm run dev            # http://localhost:3001
 ```
 
-- 환경 변수 설정이 필요한 경우 `.env` 파일을 프로젝트 루트에 추가하세요.
+GitHub 로그인을 쓰려면 [OAuth App](https://github.com/settings/developers)을 만들고 콜백 주소를 `http://localhost:3000/oauth/callback`으로 등록합니다.
 
-## 🧪 테스트 방법
-
-- Postman, curl 등으로 API 엔드포인트를 호출하여 테스트할 수 있습니다.
-
-## 📋 주요 기능
-
-- [AIssue-FE-React](https://github.com/c99-dev/AIssue-FE-React)와 RESTful API 연동
-- [AIssue-BE-Flask](https://github.com/c99-dev/AIssue-BE-Flask)와 RESTful API 연동
-- GitHub API 연동
-- 인증, 인가 JWT 
-- 결제 서비스(토스페이먼츠)와 RESTful API 연동
-- 이메일 알림 
-- 브라우저 알림
-
-## 🛠️ 기술 스택
-
-- Node.js
-- Express
-- Gemini LLM API 연동
-- 기타: dotenv, cors 등 
-
-## 📁 프로젝트 구조
-
-```
-src/
-├── controllers/   # 컨트롤러
-├── database/      # 데이터베이스 세팅 및 DDL, DML sql
-├── middlewares/   # 인증인가, 에러 관련 모듈
-├── models/        # 데이터베이스 연결 관련 모듈
-├── routes/        # 라우터
-├── services/      # 서비스 
-├── utils/         # 유틸리티 함수
-└── app.js         # 서버 진입점
+```bash
+npm run lint
+npm test
 ```
 
-## 🤝 기여 방법
+테스트는 실제 MySQL과 HTTP로 실행하고 GitHub와 분석 서버만 대역으로 바꿉니다. 처음 실행하면 임시 MySQL을 내려받습니다. 이미 있는 MySQL을 쓰려면 `TEST_MYSQL_HOST`를 지정합니다. 이때 `aissue_test` 데이터베이스를 지우고 새로 만듭니다.
 
-1. 이슈 또는 PR 등록 전, 반드시 최신 브랜치로 업데이트 
-2. 코드 스타일은 프로젝트 내 기존 스타일을 따릅니다.
-3. 자세한 방법은 CONTIRIBUTING.md 파일을 읽고 따릅니다
+## 구조
+
+`routes → controllers → services → models` 순서로 호출합니다.
+
+| 폴더 | 내용 |
+|---|---|
+| `routes`, `controllers` | 경로와 입력 검사 |
+| `services` | GitHub·분석 서버 호출, 분석 흐름, 사용 한도, 알림 |
+| `models`, `database` | SQL과 테이블 구조 |
+| `middlewares` | 인증, 요청 제한, 오류 응답 |
+
+## 알아 둘 점
+
+- **로그인**: access token은 15분, refresh token은 7일입니다. refresh token과 GitHub 토큰은 스크립트가 읽을 수 없는 쿠키에 두고, DB에는 refresh token의 해시만 저장합니다.
+- **분석 결과**: 분석 서버의 콜백으로 받고, 콜백이 오지 않으면 화면이 상태를 물을 때 분석 서버에 확인합니다. `/internal`은 토큰이 있어야 하며 운영에서는 외부에 열지 않습니다.
+- **사용 한도**: 기본값은 [`config.js`](config.js)에 있고 환경 변수로 바꿀 수 있습니다. 분석에 실패하면 돌려줍니다.
+- **메일 알림**: `SERVICE_MAIL`과 `SERVICE_PASSWORD`가 모두 있을 때만 켜집니다.
+
+## 남은 한계
+
+- 사용자마다 refresh token을 하나만 저장해 다른 기기에서 로그인하면 이전 기기의 로그인이 풀립니다.
+- 이슈는 저장소마다 최신 열린 이슈 500개까지 가져옵니다.
+- 라이선스 설명은 2025년에 만든 자료라 모두 검수하지 못했습니다. 법적 판단에는 원문을 확인해야 합니다.
+- 2025년에 있던 Toss 결제는 서버가 승인을 확인하지 않아 뺐습니다. 다시 넣을 때는 주문 생성과 승인 확인을 서버에서 처리합니다.
