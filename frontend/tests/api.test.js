@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { onSessionExpired, request, setAccessToken } from '../src/services/api';
+import {
+  onSessionExpired,
+  request,
+  requestStream,
+  setAccessToken,
+} from '../src/services/api';
 
 const json = (status, body) => new Response(JSON.stringify(body), { status });
 
@@ -112,5 +117,60 @@ describe('API 요청', () => {
     await expect(request('/account')).rejects.toMatchObject({
       errorType: 'NETWORK_ERROR',
     });
+  });
+});
+
+describe('나눠 받는 응답', () => {
+  const event = (value) => `${JSON.stringify(value)}\n`;
+
+  // 바이트 묶음을 차례로 보내는 응답
+  const chunked = (...chunks) =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(chunk);
+          controller.close();
+        },
+      }),
+    );
+
+  const ask = async (response) => {
+    stubServer(() => response);
+    const events = [];
+    const result = requestStream('/chat', { method: 'POST' }, (item) =>
+      events.push(item),
+    );
+    return { events, result: await result.catch((error) => error) };
+  };
+
+  it('줄이나 글자 가운데서 나뉘어도 이벤트를 차례로 넘긴다', async () => {
+    const bytes = new TextEncoder().encode(
+      event({ type: 'text', text: '가' }) +
+        event({ type: 'text', text: '나' }) +
+        event({ type: 'done', answer: '가나' }),
+    );
+    const { events, result } = await ask(
+      chunked(...Array.from(bytes, (byte) => Uint8Array.of(byte))),
+    );
+
+    expect(events.map(({ text }) => text)).toEqual(['가', '나']);
+    expect(result).toEqual({ type: 'done', answer: '가나' });
+  });
+
+  it('도중에 온 오류와 끊긴 연결을 오류로 바꾼다', async () => {
+    const text = event({ type: 'text', text: '가' });
+    const encode = (value) => new TextEncoder().encode(value);
+
+    const failed = await ask(
+      chunked(
+        encode(
+          text + event({ type: 'error', errorType: 'X', message: '실패' }),
+        ),
+      ),
+    );
+    expect(failed.result).toMatchObject({ errorType: 'X', message: '실패' });
+
+    const disconnected = await ask(chunked(encode(text)));
+    expect(disconnected.result).toMatchObject({ errorType: 'NETWORK_ERROR' });
   });
 });

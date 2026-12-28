@@ -101,27 +101,6 @@ def test_분석하지_않은_저장소는_404로_알린다(client):
         )
 
 
-def test_질문에_문서와_코드를_함께_근거로_쓴다(indexed, gemini):
-    gemini.responses = ["답변 --force | 표 |"]
-    response = indexed.post(
-        f"{REPOSITORY}/chat",
-        json={
-            "messages": [
-                {"role": "user", "content": "이전 질문"},
-                {"role": "assistant", "content": "이전 답변"},
-                {"role": "user", "content": "verify_password는 무엇을 하나요?"},
-            ],
-        },
-    )
-
-    assert response.json["answer"] == "답변 --force | 표 |"
-    assert response.json["sources"][0]["path"] == "src/auth/login.py"
-    prompt = gemini.prompts[0]
-    assert "로그인 예제입니다." in prompt
-    assert "def verify_password" in prompt
-    assert "이전 답변" in prompt
-
-
 def test_이미_한국어인_설명은_AI를_부르지_않는다(client, gemini):
     response = client.post("/translations", json={"text": "경량 웹 프레임워크"})
 

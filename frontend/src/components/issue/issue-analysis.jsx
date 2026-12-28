@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Code, FileText, Loader2, Search, Sparkles } from 'lucide-react';
 import issueService from '../../services/issue-service';
-import { formatDateTime } from '../../lib/format';
+import { formatDateTime, formatLocation } from '../../lib/format';
 import { getCodeLanguage } from '../../lib/language';
 import MarkdownRenderer from '../markdown-renderer';
 import { Button } from '../ui/button';
@@ -118,9 +118,7 @@ function Snippet({ snippet }) {
   return (
     <div>
       <p className="text-sm">
-        <FileLink href={snippet.githubUrl}>
-          {snippet.path}:{snippet.startLine}-{snippet.endLine}
-        </FileLink>
+        <FileLink href={snippet.githubUrl}>{formatLocation(snippet)}</FileLink>
       </p>
       <div className="[&_pre]:max-h-96">
         <MarkdownRenderer>

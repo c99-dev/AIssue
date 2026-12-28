@@ -28,8 +28,8 @@ class FakeModels:
         if self.error:
             raise self.error
         count = 1 if self.merge else len(contents)
-        embeddings = [SimpleNamespace(values=[3.0, 4.0]) for _ in range(count)]
-        return SimpleNamespace(embeddings=embeddings)
+        embeddings = [types.ContentEmbedding(values=[3.0, 4.0]) for _ in range(count)]
+        return types.EmbedContentResponse(embeddings=embeddings)
 
     def generate_content(self, *, model, contents, config):
         # 대화는 같은 목록에 이어 붙이므로 보낸 순간의 내용을 남긴다.
@@ -46,6 +46,24 @@ class FakeModels:
                 thoughts_token_count=3,
             ),
         )
+
+    def generate_content_stream(self, *, model, contents, config):
+        """글을 한 글자씩 나눠 보내고, 토큰 합계는 응답마다 늘어난다."""
+        self.calls.append((model, list(contents), config))
+        parts = (
+            self.content.parts
+            if self.content
+            else [types.Part(text=c) for c in self.text]
+        )
+        for number, part in enumerate(parts, start=1):
+            yield types.GenerateContentResponse(
+                candidates=[types.Candidate(content=types.Content(parts=[part]))],
+                usage_metadata=types.GenerateContentResponseUsageMetadata(
+                    prompt_token_count=100, candidates_token_count=number
+                ),
+            )
+        if self.error:
+            raise self.error
 
 
 TASK = AiTask(Feature.CODE_SEARCH, RepositoryRef("pallets", "click"))
@@ -196,7 +214,7 @@ def test_도구를_쓰는_대화는_모델이_보낸_내용을_그대로_돌려�
 
     assert calls == [ToolCall("read", {"a": 1}, "1"), ToolCall("read", {}, "2")]
     _, contents, options = models.calls[1]
-    assert contents[1] is answer
+    assert contents[1].parts == answer.parts
     results = [part.function_response for part in contents[2].parts]
     assert [(item.id, item.response) for item in results] == [
         ("1", {"result": "결과 1"}),
@@ -226,3 +244,43 @@ def test_작업과_토큰을_기록하고_실패한_호출도_남긴다(config):
         (TASK, config.embedding_model, TokenUsage(), True),
     ]
     assert failing._usage.records == [(TASK, config.llm_model, TokenUsage(), False)]
+
+
+def test_답변을_쓰는_대로_받고_마지막_토큰_합계를_기록한다(config):
+    gemini, models = service(config, text="가나다")
+    stream = gemini.start_conversation("질문", [], TASK).stream(can_call=False)
+
+    assert list(stream) == ["가", "나", "다"]
+    assert stream.calls == []
+    calling = models.calls[0][2].tool_config.function_calling_config
+    assert calling.mode == "NONE"
+    assert gemini._usage.records == [
+        (TASK, config.llm_model, TokenUsage(input=100, output=3), True)
+    ]
+
+
+def test_스트리밍에서_부른_도구와_서명을_다음_호출에_돌려보낸다(config):
+    parts = [
+        types.Part(text="생각", thought=True),
+        types.Part(function_call=types.FunctionCall(id="1", name="read")),
+        types.Part(text="", thought_signature=b"signature"),
+    ]
+    gemini, models = service(config, content=types.Content(role="model", parts=parts))
+    conversation = gemini.start_conversation("질문", [], TASK)
+    stream = conversation.stream(can_call=True)
+
+    assert list(stream) == []
+    assert stream.calls == [ToolCall("read", {}, "1")]
+    conversation.add_results([(stream.calls[0], "결과")])
+    list(conversation.stream(can_call=True))
+    assert models.calls[1][1][1].parts == parts
+
+
+def test_스트리밍이_도중에_끊기면_실패로_알리고_기록한다(config):
+    gemini, _ = service(config, text="가", error=RuntimeError("끊김"))
+
+    with pytest.raises(GenerationError):
+        list(gemini.start_conversation("질문", [], TASK).stream(can_call=True))
+    assert gemini._usage.records == [
+        (TASK, config.llm_model, TokenUsage(input=100, output=1), False)
+    ]

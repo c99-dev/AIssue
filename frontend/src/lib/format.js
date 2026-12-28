@@ -11,6 +11,14 @@ export function formatDateTime(value) {
   });
 }
 
+// 문서처럼 줄 번호가 없는 위치도 있다.
+export function formatLocation({ path, startLine, endLine }) {
+  if (!startLine) return path;
+  return startLine === endLine
+    ? `${path}:${startLine}`
+    : `${path}:${startLine}-${endLine}`;
+}
+
 // Gemini 요금은 달러라서 원으로 어림한다.
 export const WON_PER_USD = 1_450;
 

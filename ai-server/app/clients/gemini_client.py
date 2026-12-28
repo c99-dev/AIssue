@@ -2,8 +2,9 @@
 
 import logging
 import time
-from collections.abc import Callable
-from functools import partial
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
 
 from google import genai
 from google.genai import errors, types
@@ -64,7 +65,7 @@ class GeminiClient:
             config.response_mime_type = "application/json"
             config.response_json_schema = schema
 
-        response = self._generate(prompt, config, task)
+        response = self.send(prompt, config, task)
         text = (response.text or "").strip()
         if not text:
             logger.warning("Gemini가 빈 응답을 돌려줬습니다.")
@@ -81,14 +82,14 @@ class GeminiClient:
     ) -> Conversation:
         """모델이 도구를 부르며 여러 번 주고받는 대화를 시작한다."""
         return Conversation(
-            partial(self._generate, task=task),
+            _TaskBackend(self, task),
             prompt,
             tools,
             max_output_tokens=max_output_tokens,
             thinking_level=self._config.thinking_level,
         )
 
-    def _generate(
+    def send(
         self,
         contents: str | list[types.Content],
         config: types.GenerateContentConfig,
@@ -96,34 +97,53 @@ class GeminiClient:
     ) -> types.GenerateContentResponse:
         models = self._get_client().models
         model = self._config.llm_model
-        try:
-            return self._measure(
-                task,
-                model,
-                lambda: models.generate_content(
+        with self._measure(task, model) as measured:
+            try:
+                response = models.generate_content(
                     model=model, contents=contents, config=config
-                ),
-            )
-        except Exception as error:
-            _log_failure("텍스트 생성", error)
-            raise GenerationError("AI 답변을 만들지 못했습니다.") from error
-
-    def _measure[Response](
-        self, task: AiTask, model: str, call: Callable[[], Response]
-    ) -> Response:
-        """호출하고 걸린 시간과 토큰을 기록한다. 실패한 호출도 남긴다."""
-        started = time.perf_counter()
-        response = None
-        try:
-            response = call()
+                )
+            except Exception as error:
+                _log_failure("텍스트 생성", error)
+                raise GenerationError("AI 답변을 만들지 못했습니다.") from error
+            measured.add(response)
             return response
+
+    def stream(
+        self,
+        contents: list[types.Content],
+        config: types.GenerateContentConfig,
+        task: AiTask,
+    ) -> Iterator[types.GenerateContentResponse]:
+        """모델이 쓰는 대로 응답을 나눠 돌려준다."""
+        models = self._get_client().models
+        model = self._config.llm_model
+        with self._measure(task, model) as measured:
+            try:
+                for chunk in models.generate_content_stream(
+                    model=model, contents=contents, config=config
+                ):
+                    measured.add(chunk)
+                    yield chunk
+            except Exception as error:
+                _log_failure("답변 스트리밍", error)
+                raise GenerationError("AI 답변을 만들지 못했습니다.") from error
+
+    @contextmanager
+    def _measure(self, task: AiTask, model: str) -> Iterator["_Measured"]:
+        """호출에 걸린 시간과 토큰을 기록한다. 실패하거나 도중에 멈춘 호출도 남긴다."""
+        measured = _Measured()
+        started = time.perf_counter()
+        is_success = False
+        try:
+            yield measured
+            is_success = True
         finally:
             self._usage.record(
                 task,
                 model,
-                _token_usage(response),
+                measured.tokens,
                 seconds=time.perf_counter() - started,
-                is_success=response is not None,
+                is_success=is_success,
             )
 
     def embed(
@@ -151,17 +171,15 @@ class GeminiClient:
         )
         models = self._get_client().models
         model = self._config.embedding_model
-        try:
-            response = self._measure(
-                task,
-                model,
-                lambda: models.embed_content(
+        with self._measure(task, model) as measured:
+            try:
+                response = models.embed_content(
                     model=model, contents=contents, config=options
-                ),
-            )
-        except Exception as error:
-            _log_failure("임베딩", error)
-            raise EmbeddingError("코드 임베딩을 만들지 못했습니다.") from error
+                )
+            except Exception as error:
+                _log_failure("임베딩", error)
+                raise EmbeddingError("코드 임베딩을 만들지 못했습니다.") from error
+            measured.add(response)
 
         vectors = [embedding.values for embedding in response.embeddings or []]
         if len(vectors) != len(texts):
@@ -171,18 +189,38 @@ class GeminiClient:
         return vectors
 
 
-def _token_usage(response) -> TokenUsage:
-    """응답에 적힌 토큰 수. 사용량을 알려 주지 않은 응답은 0으로 둔다."""
-    metadata = getattr(response, "usage_metadata", None)
+@dataclass(frozen=True)
+class _TaskBackend:
+    """대화에서 부른 호출을 모두 같은 작업으로 기록한다."""
 
-    def count(name: str) -> int:
-        return getattr(metadata, name, None) or 0
+    gemini: GeminiClient
+    task: AiTask
 
-    return TokenUsage(
-        input=count("prompt_token_count"),
-        cached=count("cached_content_token_count"),
-        output=count("candidates_token_count") + count("thoughts_token_count"),
-    )
+    def send(self, contents, config):
+        return self.gemini.send(contents, config, self.task)
+
+    def stream(self, contents, config):
+        return self.gemini.stream(contents, config, self.task)
+
+
+class _Measured:
+    """응답에 적힌 토큰 수. 스트리밍은 응답마다 그때까지의 합계를 알려 준다."""
+
+    tokens = TokenUsage()
+
+    def add(self, response) -> None:
+        metadata = response.usage_metadata
+        if metadata is None:
+            return
+
+        def count(name: str) -> int:
+            return getattr(metadata, name, None) or 0
+
+        self.tokens = TokenUsage(
+            input=count("prompt_token_count"),
+            cached=count("cached_content_token_count"),
+            output=count("candidates_token_count") + count("thoughts_token_count"),
+        )
 
 
 def _create_client(config: Config) -> genai.Client:

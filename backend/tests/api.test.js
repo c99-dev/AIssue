@@ -606,23 +606,42 @@ describe('이슈', () => {
 });
 
 describe('질문', () => {
+  const CHAT = 'POST /repositories/pallets/flask/chat';
+  const DONE = { type: 'done', answer: '답변', sources: [] };
   const ask = (user, repoId, content = '질문') =>
     env.call('POST', `/repositories/${repoId}/chat`, { user, body: { question: content } });
   const messages = async (user, repoId) =>
     (await env.call('GET', `/repositories/${repoId}/chat`, { user })).data.data;
 
-  test('이전 대화를 함께 보내고 사용자마다 따로 저장한다', async () => {
+  // 분석 서버가 이벤트를 차례로 보낸다. 함수는 그 자리에서 실행한다.
+  const answerWith = (...events) =>
+    env.flask.on(CHAT, () => ({
+      status: 200,
+      body: (async function* () {
+        for (const event of events) {
+          if (typeof event === 'function') await event();
+          else yield event;
+        }
+      })(),
+    }));
+
+  test('답변 과정을 그대로 전하고 이전 대화를 함께 보낸다', async () => {
     const [user, other] = [await env.createUser('a'), await env.createUser('b')];
     const repoId = await createAnalyzedRepository(user);
     const sources = [{ path: 'src/a.py', startLine: 1, endLine: 2, githubUrl: 'u' }];
-    env.flask.on('POST /repositories/pallets/flask/chat', {
-      answer: '답변',
+    const progress = [
+      { type: 'step', step: { type: 'read', target: 'src/a.py' } },
+      { type: 'text', text: '답변' },
+    ];
+    answerWith(...progress, {
+      ...DONE,
       sources: [{ path: 'src/a.py', start_line: 1, end_line: 2, github_url: 'u' }],
     });
 
     await ask(user, repoId, '첫 질문');
-    const { data } = await ask(user, repoId, '둘째 질문');
-    assert.deepEqual(data.data, { answer: '답변', sources });
+    const { data, headers } = await ask(user, repoId, '둘째 질문');
+    assert.deepEqual(data, [...progress, { ...DONE, sources }]);
+    assert.equal(headers.get('x-accel-buffering'), 'no');
 
     const sent = env.flask.requests.at(-1).body;
     assert.deepEqual(
@@ -638,16 +657,65 @@ describe('질문', () => {
     assert.deepEqual(await messages(user, repoId), []);
   });
 
+  test('쓰는 대로 보내고, 화면을 닫아도 답변을 저장한다', async () => {
+    const user = await env.createUser();
+    const repoId = await createAnalyzedRepository(user);
+    let finish;
+    const closed = new Promise((resolve) => (finish = resolve));
+    answerWith({ type: 'text', text: '답' }, () => closed, { type: 'text', text: '변' }, DONE);
+
+    const controller = new AbortController();
+    const response = await fetch(`${env.url}/repositories/${repoId}/chat`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${user.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: '질문' }),
+      signal: controller.signal,
+    });
+    // 답변이 끝나기 전인데도 첫 조각을 받는다.
+    const { value } = await response.body.getReader().read();
+    assert.deepEqual(JSON.parse(Buffer.from(value)), { type: 'text', text: '답' });
+
+    controller.abort();
+    finish();
+    const saved = await waitFor(async () => {
+      const list = await messages(user, repoId);
+      return list.length > 0 && list;
+    });
+    assert.deepEqual(saved.map((message) => message.content), ['질문', '답변']);
+  });
+
   test('답변에 실패한 질문은 저장하거나 세지 않는다', async () => {
     const user = await env.createUser();
     const repoId = await createAnalyzedRepository(user);
-    env.flask.on('POST /repositories/pallets/flask/chat', {
-      status: 404,
-      body: { error_code: 'INDEX_NOT_FOUND' },
-    });
+    const text = { type: 'text', text: '답' };
+    const disconnect = async () => {
+      // 앞에서 보낸 글이 도착한 뒤에 끊는다.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      throw new Error('연결 끊김');
+    };
 
-    const response = await ask(user, repoId);
-    assert.equal(response.data.errorType, 'ANALYSIS_REQUIRED');
+    env.flask.on(CHAT, { status: 404, body: { error_code: 'INDEX_NOT_FOUND' } });
+    const rejected = await ask(user, repoId);
+    assert.equal(rejected.status, 409);
+    assert.equal(rejected.data.errorType, 'ANALYSIS_REQUIRED');
+
+    const failure = { type: 'error', error_code: 'GENERATION_FAILED', message: '내부 문구' };
+    for (const [events, errorType] of [
+      [[text, failure], 'GENERATION_FAILED'],
+      [[text], 'AI_SERVER_UNAVAILABLE'],
+      [[text, disconnect], 'AI_SERVER_UNAVAILABLE'],
+    ]) {
+      answerWith(...events);
+      const last = (await ask(user, repoId)).data.at(-1);
+      assert.equal(last.type, 'error');
+      assert.equal(last.errorType, errorType);
+      assert.notEqual(last.message, '내부 문구');
+    }
+
+    // 아무것도 보내지 않고 실패하면 상태 코드로 알린다.
+    answerWith(failure);
+    assert.equal((await ask(user, repoId)).status, 502);
+
     assert.deepEqual(await messages(user, repoId), []);
     assert.equal(await usageOf(user, 'chat_message'), 0);
   });
@@ -655,7 +723,7 @@ describe('질문', () => {
   test('사용자별 한도와 서비스 전체 한도를 지킨다', async () => {
     const [user, other] = [await env.createUser('a'), await env.createUser('b')];
     const repoId = await createAnalyzedRepository(user);
-    env.flask.on('POST /repositories/pallets/flask/chat', { answer: '답변', sources: [] });
+    answerWith(DONE);
 
     // 동시에 보내도 2번까지만 허용한다.
     const statuses = (

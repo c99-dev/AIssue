@@ -38,7 +38,17 @@ async function createFakeServer() {
       ? result
       : { status: result === undefined ? 404 : 200 };
     res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
-    res.end(status === 204 ? undefined : JSON.stringify(body ?? {}));
+    if (!body?.[Symbol.asyncIterator]) {
+      res.end(status === 204 ? undefined : JSON.stringify(body ?? {}));
+      return;
+    }
+    // 나눠 보내는 응답. 도중에 오류를 던지면 연결이 끊긴 것처럼 닫는다.
+    try {
+      for await (const event of body) res.write(`${JSON.stringify(event)}\n`);
+      res.end();
+    } catch {
+      res.destroy();
+    }
   });
   return {
     url,
@@ -158,7 +168,10 @@ export async function startEnvironment() {
       },
       body: body && JSON.stringify(body),
     });
-    const data = await response.json().catch(() => null);
+    const isStream = response.headers.get('content-type')?.includes('ndjson');
+    const data = isStream
+      ? (await response.text()).trim().split('\n').map((line) => JSON.parse(line))
+      : await response.json().catch(() => null);
     return { status: response.status, data, headers: response.headers };
   }
 
