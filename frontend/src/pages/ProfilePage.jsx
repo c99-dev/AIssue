@@ -3,9 +3,7 @@ import { Github, LogOut } from 'lucide-react';
 import Avatar from '../components/avatar';
 import LogoutDialog from '../components/logout-dialog';
 import PageHeader from '../components/page-header';
-import PlanCards from '../components/plan-cards';
 import { ErrorMessage, Loading } from '../components/state-message';
-import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import {
   Card,
@@ -14,16 +12,10 @@ import {
   CardHeader,
   CardTitle,
 } from '../components/ui/card';
-import { Progress } from '../components/ui/progress';
+import UsageStats from '../components/usage-stats';
 import { useFetch } from '../hooks/use-fetch';
 import accountService from '../services/accountService';
 import { formatDate } from '../utils/format';
-
-const USAGE_LABELS = {
-  repository_analysis: '저장소 분석',
-  issue_analysis: '이슈 분석',
-  chat_message: 'AI 질문',
-};
 
 export default function ProfilePage() {
   const {
@@ -80,63 +72,22 @@ export default function ProfilePage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            사용량
-            <Badge variant={account.isProPlan ? 'primary' : 'secondary'}>
-              {account.isProPlan ? 'Pro 플랜' : '무료 플랜'}
-            </Badge>
-          </CardTitle>
+          <CardTitle>사용량</CardTitle>
           <CardDescription>
-            하루 한도는 매일 오전 9시, 월 한도는 매월 1일 오전 9시에
-            초기화됩니다.
-            {account.isProPlan &&
-              ` Pro 플랜은 ${formatDate(account.proPlanExpiresAt)}까지입니다.`}
+            {account.isOwner
+              ? '운영자 계정은 횟수 제한이 없습니다.'
+              : '계정마다 쓸 수 있는 횟수이며 다시 채워지지 않습니다.'}
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-6 md:grid-cols-3">
-          {account.usage.map((usage) => (
-            <Usage key={usage.kind} usage={usage} />
-          ))}
+        <CardContent>
+          <UsageStats usage={account.usage} />
         </CardContent>
       </Card>
-
-      <section className="space-y-4">
-        <h2 className="text-xl font-semibold">플랜</h2>
-        <PlanCards />
-      </section>
 
       <LogoutDialog
         open={isLogoutOpen}
         onClose={() => setIsLogoutOpen(false)}
       />
-    </div>
-  );
-}
-
-function Usage({ usage }) {
-  const label = USAGE_LABELS[usage.kind];
-  const rows = [
-    { period: '오늘', used: usage.dailyUsed, limit: usage.dailyLimit },
-    { period: '이번 달', used: usage.monthlyUsed, limit: usage.monthlyLimit },
-  ].filter(({ limit }) => limit !== null);
-
-  return (
-    <div className="space-y-3">
-      <h3 className="text-sm font-medium">{label}</h3>
-      {rows.map(({ period, used, limit }) => (
-        <div key={period} className="space-y-1">
-          <div className="flex justify-between text-xs text-muted-foreground">
-            <span>{period}</span>
-            <span>
-              {used}/{limit}회
-            </span>
-          </div>
-          <Progress
-            value={(used / limit) * 100}
-            label={`${period} ${label} 사용량`}
-          />
-        </div>
-      ))}
     </div>
   );
 }

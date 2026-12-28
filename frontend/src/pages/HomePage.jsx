@@ -5,9 +5,11 @@ import {
   Check,
   Code,
   FolderSearch,
+  Gauge,
+  Github,
+  History,
   MessageSquare,
 } from 'lucide-react';
-import PlanCards from '../components/plan-cards';
 import PublicLayout from '../components/public-layout';
 import { Button } from '../components/ui/button';
 import { cn } from '../lib/utils';
@@ -63,6 +65,27 @@ const FEATURES = [
   },
 ];
 
+const GUIDES = [
+  {
+    icon: Github,
+    title: 'GitHub 계정으로 로그인',
+    description:
+      '공개 정보만 읽습니다. 비공개 저장소에는 접근하지 않고 코드를 바꾸지도 않습니다.',
+  },
+  {
+    icon: Gauge,
+    title: '계정마다 횟수 제한',
+    description:
+      'AI 비용 때문에 분석과 질문 횟수, 저장소 크기를 제한합니다. 남은 횟수는 대시보드에서 볼 수 있습니다.',
+  },
+  {
+    icon: History,
+    title: '분석된 결과는 바로 보기',
+    description:
+      '이미 분석된 저장소와 이슈는 횟수를 쓰지 않고 저장된 결과를 볼 수 있습니다.',
+  },
+];
+
 export default function HomePage() {
   return (
     <PublicLayout>
@@ -104,14 +127,20 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section id="pricing" className="scroll-mt-14 px-4 py-20">
+      <section id="guide" className="scroll-mt-14 px-4 py-20">
         <SectionTitle
-          title="이용 한도"
-          description="무료 플랜으로 모든 기능을 이용할 수 있습니다. Pro 플랜 결제는 준비 중입니다."
+          title="이용 안내"
+          description="포트폴리오로 공개한 사이트입니다."
         />
-        <div className="mx-auto max-w-4xl">
-          <PlanCards />
-        </div>
+        <ul className="mx-auto grid max-w-6xl gap-6 md:grid-cols-3">
+          {GUIDES.map(({ icon: Icon, title, description }) => (
+            <li key={title} className="rounded-2xl border bg-card p-6">
+              <Icon className="mb-4 h-6 w-6 text-primary" />
+              <h3 className="mb-2 font-semibold">{title}</h3>
+              <p className="text-sm text-muted-foreground">{description}</p>
+            </li>
+          ))}
+        </ul>
       </section>
 
       <section className="bg-gradient-to-r from-purple-700 to-indigo-800 px-4 py-16 text-center text-white">
@@ -132,7 +161,7 @@ function StartButton() {
       className="gap-2 bg-white text-purple-700 hover:bg-white/90"
     >
       <Link to="/login">
-        무료로 시작하기
+        시작하기
         <ArrowRight className="h-4 w-4" />
       </Link>
     </Button>

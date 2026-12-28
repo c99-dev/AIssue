@@ -36,7 +36,7 @@ export default function SettingsPage() {
     delete: {
       title: '계정 삭제',
       description:
-        '내 저장소 목록, 대화, 사용 기록을 모두 지웁니다.\n이 작업은 되돌릴 수 없습니다.',
+        '내 저장소 목록과 대화를 모두 지웁니다. 사용한 횟수는 초기화되지 않습니다.\n이 작업은 되돌릴 수 없습니다.',
       confirmLabel: '계정 삭제',
       onConfirm: async () => {
         await authService.deleteAccount();
@@ -82,7 +82,7 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle>계정 삭제</CardTitle>
           <CardDescription>
-            내 저장소 목록, 대화, 사용 기록을 모두 지웁니다. 되돌릴 수 없습니다.
+            내 저장소 목록과 대화를 모두 지웁니다. 되돌릴 수 없습니다.
           </CardDescription>
         </CardHeader>
         <CardContent>

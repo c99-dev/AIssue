@@ -56,14 +56,28 @@ it('실패하면 이유를 보여 주고 다시 분석할 수 있다', async () 
   vi.spyOn(repositoryService, 'getStatus').mockResolvedValue({
     ...analyzing,
     status: 'failed',
-    errorMessage: '저장소가 너무 큽니다.',
+    errorMessage: '저장소를 내려받지 못했습니다.',
   });
   const { onRetry } = renderCard();
 
   await advance(0);
-  expect(screen.getByText('저장소가 너무 큽니다.')).toBeTruthy();
+  expect(screen.getByText('저장소를 내려받지 못했습니다.')).toBeTruthy();
   fireEvent.click(screen.getByText('다시 분석'));
   expect(onRetry).toHaveBeenCalledWith('https://github.com/pallets/flask');
+});
+
+it('너무 큰 저장소는 다시 분석할 수 없다', async () => {
+  vi.spyOn(repositoryService, 'getStatus').mockResolvedValue({
+    ...analyzing,
+    status: 'failed',
+    errorType: 'REPOSITORY_SIZE_EXCEEDED',
+    errorMessage: '저장소가 너무 큽니다.',
+  });
+  renderCard();
+
+  await advance(0);
+  expect(screen.getByText('저장소가 너무 큽니다.')).toBeTruthy();
+  expect(screen.queryByText('다시 분석')).toBeNull();
 });
 
 it('상태 조회가 한 번 실패해도 계속 확인한다', async () => {

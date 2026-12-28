@@ -67,13 +67,15 @@ export default function AnalysisCard({ repository, onFinished, onRetry }) {
         {isFailed ? (
           <div className="flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between">
             <p>{status.errorMessage ?? '분석 중 오류가 발생했습니다.'}</p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onRetry(`https://github.com/${status.fullName}`)}
-            >
-              다시 분석
-            </Button>
+            {status.errorType !== 'REPOSITORY_SIZE_EXCEEDED' && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => onRetry(`https://github.com/${status.fullName}`)}
+              >
+                다시 분석
+              </Button>
+            )}
           </div>
         ) : (
           <div className="space-y-2 text-sm">

@@ -26,6 +26,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '../components/ui/tabs';
+import { useAuth } from '../hooks/use-auth';
 import { useFetch } from '../hooks/use-fetch';
 import repositoryService from '../services/repositoryService';
 
@@ -40,6 +41,7 @@ const TABS = ['overview', 'issues', 'chatbot'];
 export default function RepositoryPage() {
   const { repoId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const {
     data: repository,
@@ -50,26 +52,19 @@ export default function RepositoryPage() {
     useCallback(() => repositoryService.getDetails(repoId), [repoId]),
   );
   const [isRequesting, setIsRequesting] = useState(false);
-  const [requestMessage, setRequestMessage] = useState(null);
+  const [requestError, setRequestError] = useState(null);
 
   const requestedTab = searchParams.get('tab');
   const tab = TABS.includes(requestedTab) ? requestedTab : 'overview';
 
   const handleReanalyze = async () => {
     setIsRequesting(true);
-    setRequestMessage(null);
+    setRequestError(null);
     try {
-      const { isRecentResult } = await repositoryService.analyze(
-        repository.htmlUrl,
-      );
-      if (isRecentResult) {
-        setRequestMessage('한 시간 안에 분석한 결과가 있어 그대로 사용합니다.');
-      } else {
-        navigate('/dashboard');
-      }
+      await repositoryService.analyze(repository.htmlUrl);
+      navigate('/dashboard');
     } catch (failure) {
-      setRequestMessage(failure.message);
-    } finally {
+      setRequestError(failure.message);
       setIsRequesting(false);
     }
   };
@@ -111,20 +106,23 @@ export default function RepositoryPage() {
             GitHub에서 보기
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1"
-            disabled={isRequesting || isAnalyzing}
-            onClick={handleReanalyze}
-          >
-            <RefreshCw className="h-3.5 w-3.5" />
-            최신 코드로 다시 분석
-          </Button>
+          {/* 새 커밋을 분석하는 데 비용이 들어 운영자만 요청할 수 있다. */}
+          {user.isOwner && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1"
+              disabled={isRequesting || isAnalyzing}
+              onClick={handleReanalyze}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              최신 코드로 다시 분석
+            </Button>
+          )}
         </div>
-        {requestMessage && (
-          <p role="status" className="text-sm">
-            {requestMessage}
+        {requestError && (
+          <p role="alert" className="text-sm text-destructive">
+            {requestError}
           </p>
         )}
       </div>

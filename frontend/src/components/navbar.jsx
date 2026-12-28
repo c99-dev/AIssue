@@ -17,7 +17,7 @@ import {
 
 const HOME_MENU = [
   { href: '/#features', label: '기능' },
-  { href: '/#pricing', label: '이용 한도' },
+  { href: '/#guide', label: '이용 안내' },
 ];
 
 export default function Navbar() {

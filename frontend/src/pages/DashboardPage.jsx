@@ -13,10 +13,16 @@ import {
   CardTitle,
 } from '../components/ui/card';
 import { Input } from '../components/ui/input';
-import UsageText from '../components/usage-text';
+import UsageGuide from '../components/usage-guide';
 import { useFetch } from '../hooks/use-fetch';
 import repositoryService from '../services/repositoryService';
 import { formatDateTime } from '../utils/format';
+
+// 이미 분석해 두어 횟수를 쓰지 않고 볼 수 있는 저장소
+const EXAMPLE = {
+  name: 'pallets/click',
+  url: 'https://github.com/pallets/click',
+};
 
 async function fetchDashboard() {
   const [inProgress, newlyAnalyzed] = await Promise.all([
@@ -39,9 +45,9 @@ export default function DashboardPage() {
       try {
         const result = await repositoryService.analyze(url);
         setRepoUrl('');
-        if (result.isRecentResult) {
+        if (result.isExistingResult) {
           setMessage({
-            text: `${result.fullName}은(는) 최근에 분석한 결과가 있어 그대로 사용합니다.`,
+            text: `${result.fullName}은(는) 이미 분석된 저장소라 횟수를 쓰지 않고 저장된 결과를 사용합니다.`,
             repoId: result.repoId,
           });
         }
@@ -107,9 +113,21 @@ export default function DashboardPage() {
               )}
             </p>
           )}
-          <UsageText kind="repository_analysis" refreshKey={data} />
+          <p className="text-sm text-muted-foreground">
+            먼저 둘러보려면 이미 분석된{' '}
+            <button
+              type="button"
+              className="cursor-pointer text-link hover:underline"
+              onClick={() => setRepoUrl(EXAMPLE.url)}
+            >
+              {EXAMPLE.name}
+            </button>{' '}
+            주소를 넣어 보세요.
+          </p>
         </CardContent>
       </Card>
+
+      <UsageGuide refreshKey={data} />
 
       {loading && <Loading message="저장소를 불러오는 중..." />}
       {error && <ErrorMessage error={error} onRetry={reload} />}
