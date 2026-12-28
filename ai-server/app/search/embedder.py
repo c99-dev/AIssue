@@ -5,19 +5,19 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import numpy as np
 
+from app.clients.gemini_client import GeminiClient
 from app.core.config import Config
-from app.services.gemini_service import GeminiService
 
 # task_type 설정을 받는 예전 모델. gemini-embedding-2부터는 본문에 용도를 적는다.
 _TASK_TYPE_MODELS = ("gemini-embedding-001",)
 
 
 class CodeEmbedder:
-    def __init__(self, gemini: GeminiService, config: Config):
+    def __init__(self, gemini: GeminiClient, config: Config):
         self._gemini = gemini
         self._batch_size = config.embedding_batch_size
         self._workers = config.embedding_workers
-        self._attempts = config.indexing_max_attempts
+        self._attempts = config.embedding_max_attempts
         self._uses_task_type = config.embedding_model in _TASK_TYPE_MODELS
 
     def embed_documents(

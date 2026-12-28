@@ -3,6 +3,7 @@ from dataclasses import replace
 
 import pytest
 
+from app.clients.git_client import GitClient
 from app.container import build_services
 from app.core.exceptions import (
     CloneError,
@@ -12,8 +13,7 @@ from app.core.exceptions import (
 )
 from app.core.repository import RepositoryRef
 from app.core.security import TOKEN_HEADER
-from app.services.github_service import GitService
-from app.services.status_service import JobStore
+from app.indexing.job_store import JobStore
 from tests.conftest import TOKEN, ImmediateExecutor
 
 REPOSITORY = RepositoryRef("pallets", "flask")
@@ -25,7 +25,7 @@ def test_분석이_끝나면_상태를_남기고_요청한_사용자를_알린�
     job = services.jobs.get(REPOSITORY)
     assert (job.status, job.progress, job.commit_sha) == ("completed", 100, "a" * 40)
     assert callbacks[0]["headers"][TOKEN_HEADER] == TOKEN
-    assert callbacks[0]["json"]["repo_name"] == "pallets/flask"
+    assert callbacks[0]["json"]["repository"] == "pallets/flask"
     assert callbacks[0]["json"]["user_ids"] == [7]
 
 
@@ -66,10 +66,9 @@ def test_실패한_저장소를_다시_분석할_수_있다(services, github):
     github.error = CloneError("시간 초과")
     services.indexing.request(REPOSITORY)
     github.error = None
-    _, created = services.indexing.request(REPOSITORY)
+    services.indexing.request(REPOSITORY)
 
     job = services.jobs.get(REPOSITORY)
-    assert created
     assert (job.status, job.error_code) == ("completed", None)
 
 
@@ -146,7 +145,7 @@ def test_서버를_다시_켜면_멈춘_작업을_이어서_한다(
 
 
 def test_계속_중단되는_작업은_실패로_끝낸다(config, gemini, github, git, callbacks):
-    config = replace(config, max_indexing_attempts=2)
+    config = replace(config, max_job_attempts=2)
     before = JobStore(config.data_dir / "jobs.db")
     before.request(REPOSITORY)
     before.start(REPOSITORY)
@@ -162,7 +161,7 @@ def test_계속_중단되는_작업은_실패로_끝낸다(config, gemini, githu
 
 def test_git은_HTTPS가_아닌_주소를_열지_않는다(config, tmp_path):
     with pytest.raises(CloneError):
-        GitService(config)._run("ls-remote", "--", tmp_path.as_uri())
+        GitClient(config)._run("ls-remote", "--", tmp_path.as_uri())
 
 
 def test_테스트와_예제는_임베딩하지_않는다(services, gemini, source):

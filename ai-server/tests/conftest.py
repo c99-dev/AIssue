@@ -10,7 +10,7 @@ from app.container import build_services
 from app.core.config import Config
 from app.core.exceptions import GenerationError
 from app.core.security import TOKEN_HEADER
-from app.services.faiss_service import tokenize
+from app.search.keyword_index import tokenize
 
 TOKEN = "test-token"
 
@@ -125,7 +125,7 @@ def callbacks(monkeypatch):
         sent.append({"url": url, "json": json, "headers": headers})
         return Response()
 
-    monkeypatch.setattr("app.services.indexing_service.requests.post", post)
+    monkeypatch.setattr("app.clients.backend_client.requests.post", post)
     return sent
 
 

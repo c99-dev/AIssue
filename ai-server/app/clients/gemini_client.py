@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 _RETRY_STATUS_CODES = [408, 429, 500, 502, 503, 504]
 
 
-class GeminiService:
+class GeminiClient:
     """텍스트 생성과 임베딩을 한 클라이언트로 처리한다. 재시도는 SDK에 맡긴다."""
 
     def __init__(self, config: Config, client: genai.Client | None = None):

@@ -2,14 +2,13 @@
 
 import logging
 import os
-import re
-from dataclasses import dataclass
 from pathlib import Path
 
 from langchain_text_splitters import Language, RecursiveCharacterTextSplitter
 
 from app.core.config import Config
 from app.core.exceptions import NoSourceFilesError, RepositoryTooLargeError
+from app.search.code_chunk import CodeChunk, is_supporting
 
 logger = logging.getLogger(__name__)
 
@@ -66,12 +65,6 @@ EXCLUDED_DIRECTORIES = {
 }
 EXCLUDED_SUFFIXES = (".min.js", ".min.css", ".bundle.js")
 
-# 테스트, 예제, 문서. com/example처럼 패키지 이름으로도 쓰는 example은 넣지 않는다.
-_SUPPORTING_PATH = re.compile(
-    r"(^|/)(tests?|__tests__|testdata|fixtures|e2e|specs?|examples|docs?|benchmarks?)/|"
-    r"(^|/)test_|_test\.|\.(test|spec)\.|(^|/)conftest\.py$"
-)
-
 DOCUMENT_STEMS = {
     "readme": "README",
     "contributing": "CONTRIBUTING",
@@ -83,33 +76,7 @@ DOCUMENT_DIRECTORIES = ("", ".github", "docs")
 MAX_DOCUMENT_CHARS = 50_000
 
 
-@dataclass(frozen=True)
-class CodeChunk:
-    path: str
-    start_line: int
-    end_line: int
-    content: str
-
-
-def is_supporting(path: str) -> bool:
-    """테스트, 예제, 문서에 든 코드인지 확인한다."""
-    return bool(_SUPPORTING_PATH.search(path.lower()))
-
-
-def split_supporting(
-    chunks: list[CodeChunk],
-) -> tuple[list[CodeChunk], list[CodeChunk]]:
-    """임베딩할 코드와 키워드로만 찾을 테스트·예제를 나눈다.
-
-    테스트와 예제는 저장소의 절반을 넘기도 하지만 이슈를 고칠 때 찾는 코드인 경우가
-    드물어 임베딩 비용을 쓰지 않는다. 그런 코드만 있는 저장소는 모두 임베딩한다.
-    """
-    main = [chunk for chunk in chunks if not is_supporting(chunk.path)]
-    rest = [chunk for chunk in chunks if is_supporting(chunk.path)]
-    return (main, rest) if main else (rest, [])
-
-
-class DocumentLoader:
+class SourceLoader:
     def __init__(self, config: Config):
         self._max_file_bytes = config.max_file_kb * 1024
         self._max_source_bytes = config.max_source_mb * 1024 * 1024

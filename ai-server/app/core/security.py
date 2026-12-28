@@ -6,7 +6,7 @@ from flask import Flask, request
 
 from .config import Config
 from .exceptions import ConfigurationError
-from .response_utils import error_response
+from .responses import error_response
 
 TOKEN_HEADER = "X-Internal-Token"
 _PUBLIC_PATHS = ("/healthz",)
@@ -28,4 +28,4 @@ def require_internal_token(app: Flask, config: Config) -> None:
         given = request.headers.get(TOKEN_HEADER, "").encode()
         if hmac.compare_digest(given, expected):
             return None
-        return error_response("인증이 필요합니다.", "UNAUTHORIZED", 401)
+        return error_response("UNAUTHORIZED", "인증이 필요합니다.", 401)

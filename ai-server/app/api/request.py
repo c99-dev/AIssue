@@ -1,8 +1,23 @@
-"""요청 본문 검증"""
+"""요청 본문을 읽고 검증한다"""
 
-from .exceptions import ValidationError
+from flask import current_app, request
 
-MAX_QUERY_LENGTH = 1000
+from app.container import Services
+from app.core.exceptions import ValidationError
+
+MAX_QUESTION_LENGTH = 1000
+_ROLES = ("user", "assistant")
+
+
+def services() -> Services:
+    return current_app.extensions["services"]
+
+
+def json_body() -> dict:
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise ValidationError("JSON 본문이 필요합니다.")
+    return data
 
 
 def require_text(data: dict, name: str, max_length: int | None = None) -> str:
@@ -16,6 +31,13 @@ def require_text(data: dict, name: str, max_length: int | None = None) -> str:
     return value
 
 
+def optional_integer(data: dict, name: str) -> int | None:
+    value = data.get(name)
+    if value is not None and not isinstance(value, int):
+        raise ValidationError(f"{name}는 정수여야 합니다.")
+    return value
+
+
 def read_messages(data: dict) -> list[dict]:
     """대화 목록을 검증한다. 마지막 메시지는 사용자의 질문이어야 한다."""
     messages = data.get("messages")
@@ -24,10 +46,7 @@ def read_messages(data: dict) -> list[dict]:
 
     cleaned = []
     for message in messages:
-        if not isinstance(message, dict) or message.get("role") not in (
-            "user",
-            "assistant",
-        ):
+        if not isinstance(message, dict) or message.get("role") not in _ROLES:
             raise ValidationError("메시지 역할은 user 또는 assistant여야 합니다.")
         content = message.get("content")
         if not isinstance(content, str):
@@ -36,6 +55,6 @@ def read_messages(data: dict) -> list[dict]:
 
     if cleaned[-1]["role"] != "user" or not cleaned[-1]["content"]:
         raise ValidationError("마지막 메시지는 비어 있지 않은 질문이어야 합니다.")
-    if len(cleaned[-1]["content"]) > MAX_QUERY_LENGTH:
-        raise ValidationError(f"질문은 {MAX_QUERY_LENGTH}자를 넘을 수 없습니다.")
+    if len(cleaned[-1]["content"]) > MAX_QUESTION_LENGTH:
+        raise ValidationError(f"질문은 {MAX_QUESTION_LENGTH}자를 넘을 수 없습니다.")
     return cleaned

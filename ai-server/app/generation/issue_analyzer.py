@@ -3,12 +3,12 @@
 import json
 import logging
 
+from app.clients.gemini_client import GeminiClient
 from app.core.exceptions import GenerationError
-from app.core.prompts import prompts
 from app.core.repository import RepositoryRef
-from app.services.faiss_service import SearchHit
-from app.services.gemini_service import GeminiService
-from app.services.search_service import SearchService
+from app.generation import prompts
+from app.search.code_index import SearchHit
+from app.search.search_service import SearchService
 
 logger = logging.getLogger(__name__)
 
@@ -26,15 +26,15 @@ _ANALYSIS_SCHEMA = {
     "type": "object",
     "properties": {
         "summary": {"type": "string"},
-        "snippetNotes": {"type": "array", "items": {"type": "string"}},
+        "snippet_notes": {"type": "array", "items": {"type": "string"}},
         "solution": {"type": "string"},
     },
-    "required": ["summary", "snippetNotes", "solution"],
+    "required": ["summary", "snippet_notes", "solution"],
 }
 
 
 class IssueAnalyzer:
-    def __init__(self, gemini: GeminiService, search: SearchService):
+    def __init__(self, gemini: GeminiClient, search: SearchService):
         self._gemini = gemini
         self._search = search
 
@@ -54,27 +54,27 @@ class IssueAnalyzer:
             _ANALYSIS_SCHEMA["required"],
         )
 
-        notes = analysis["snippetNotes"]
+        notes = analysis["snippet_notes"]
         return {
             "summary": analysis["summary"],
-            "relatedFiles": _related_files(repository, index.commit, hits),
-            "codeSnippets": [
+            "related_files": _related_files(repository, index.commit, hits),
+            "code_snippets": [
                 {
-                    "file": hit.chunk.path,
-                    "startLine": hit.chunk.start_line,
-                    "endLine": hit.chunk.end_line,
+                    "path": hit.chunk.path,
+                    "start_line": hit.chunk.start_line,
+                    "end_line": hit.chunk.end_line,
                     "code": hit.chunk.content,
                     "explanation": notes[order] if order < len(notes) else "",
-                    "githubUrl": _chunk_url(repository, index.commit, hit),
+                    "github_url": _chunk_url(repository, index.commit, hit),
                 }
                 for order, hit in enumerate(hits[:SNIPPETS])
             ],
-            "solutionSuggestion": analysis["solution"],
-            "commitSha": index.commit,
+            "solution": analysis["solution"],
+            "commit_sha": index.commit,
         }
 
 
-def search_query(gemini: GeminiService, title: str, body: str) -> str:
+def search_query(gemini: GeminiClient, title: str, body: str) -> str:
     """이슈에서 코드 검색에 쓸 문장을 만든다."""
     result = _parse_json(
         gemini.generate(
@@ -97,7 +97,7 @@ def _related_files(
             hit.chunk.path,
             {
                 "path": hit.chunk.path,
-                "githubUrl": _chunk_url(repository, commit, hit),
+                "github_url": _chunk_url(repository, commit, hit),
             },
         )
     return list(files.values())[:RELATED_FILES]

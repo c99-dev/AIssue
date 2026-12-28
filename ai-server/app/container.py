@@ -2,30 +2,33 @@
 
 from dataclasses import dataclass
 
+from app.clients.backend_client import BackendClient
+from app.clients.gemini_client import GeminiClient
+from app.clients.git_client import GitClient
+from app.clients.github_client import GitHubClient
 from app.core.config import Config
-from app.services.document_loader import DocumentLoader
-from app.services.embeddings import CodeEmbedder
-from app.services.faiss_service import IndexStore
-from app.services.gemini_service import GeminiService
-from app.services.github_service import GitHubService, GitService
-from app.services.indexing_service import IndexingService, RepositoryIndexer
-from app.services.issue_analyzer import IssueAnalyzer
-from app.services.readme_summarizer import ReadmeSummarizer
-from app.services.repository_context_service import RepositoryContextService
-from app.services.search_service import SearchService
-from app.services.status_service import JobStore
-from app.services.translator import Translator
+from app.generation.chat_service import ChatService
+from app.generation.issue_analyzer import IssueAnalyzer
+from app.generation.readme_summarizer import ReadmeSummarizer
+from app.generation.translator import Translator
+from app.indexing.indexing_service import IndexingService
+from app.indexing.job_store import JobStore
+from app.indexing.repository_indexer import RepositoryIndexer
+from app.indexing.source_loader import SourceLoader
+from app.search.embedder import CodeEmbedder
+from app.search.index_store import IndexStore
+from app.search.search_service import SearchService
 
 
 @dataclass(frozen=True)
 class Services:
-    gemini: GeminiService
+    gemini: GeminiClient
     jobs: JobStore
     indexes: IndexStore
     indexing: IndexingService
     search: SearchService
     issues: IssueAnalyzer
-    chat: RepositoryContextService
+    chat: ChatService
     readme: ReadmeSummarizer
     translator: Translator
 
@@ -33,20 +36,20 @@ class Services:
 def build_services(
     config: Config,
     *,
-    gemini: GeminiService | None = None,
-    github: GitHubService | None = None,
-    git: GitService | None = None,
+    gemini: GeminiClient | None = None,
+    github: GitHubClient | None = None,
+    git: GitClient | None = None,
 ) -> Services:
     """외부와 통신하는 부분은 테스트에서 바꿔 끼울 수 있게 인자로 받는다."""
-    gemini = gemini or GeminiService(config)
+    gemini = gemini or GeminiClient(config)
     embedder = CodeEmbedder(gemini, config)
     indexes = IndexStore(config)
     jobs = JobStore(config.data_dir / "jobs.db")
     search = SearchService(config, embedder, indexes)
     indexer = RepositoryIndexer(
-        github or GitHubService(config),
-        git or GitService(config),
-        DocumentLoader(config),
+        github or GitHubClient(config),
+        git or GitClient(config),
+        SourceLoader(config),
         embedder,
         indexes,
     )
@@ -54,10 +57,10 @@ def build_services(
         gemini=gemini,
         jobs=jobs,
         indexes=indexes,
-        indexing=IndexingService(config, jobs, indexer),
+        indexing=IndexingService(config, jobs, indexer, BackendClient(config)),
         search=search,
         issues=IssueAnalyzer(gemini, search),
-        chat=RepositoryContextService(gemini, search),
+        chat=ChatService(gemini, search),
         readme=ReadmeSummarizer(gemini, indexes),
         translator=Translator(gemini),
     )

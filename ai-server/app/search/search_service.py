@@ -2,8 +2,9 @@
 
 from app.core.config import Config
 from app.core.repository import RepositoryRef
-from app.services.embeddings import CodeEmbedder
-from app.services.faiss_service import CodeIndex, IndexStore, SearchHit
+from app.search.code_index import CodeIndex, SearchHit
+from app.search.embedder import CodeEmbedder
+from app.search.index_store import IndexStore
 
 
 class SearchService:

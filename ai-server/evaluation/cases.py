@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.services.issue_analyzer import MAX_ISSUE_CHARS
+from app.generation.issue_analyzer import MAX_ISSUE_CHARS
 
 DATASET = Path(__file__).with_name("dataset.json")
 

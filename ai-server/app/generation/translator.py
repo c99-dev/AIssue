@@ -1,11 +1,11 @@
 """저장소 설명 번역"""
 
-from app.core.prompts import prompts
-from app.services.gemini_service import GeminiService
+from app.clients.gemini_client import GeminiClient
+from app.generation import prompts
 
 
 class Translator:
-    def __init__(self, gemini: GeminiService):
+    def __init__(self, gemini: GeminiClient):
         self._gemini = gemini
 
     def to_korean(self, text: str) -> str:

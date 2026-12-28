@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from app.clients.gemini_client import GeminiClient
 from app.core.exceptions import ConfigurationError, EmbeddingError, GenerationError
-from app.services.embeddings import CodeEmbedder
-from app.services.gemini_service import GeminiService
+from app.search.embedder import CodeEmbedder
 
 
 class FakeModels:
@@ -33,7 +33,7 @@ class FakeModels:
 
 def service(config, **options):
     models = FakeModels(**options)
-    return GeminiService(config, SimpleNamespace(models=models)), models
+    return GeminiClient(config, SimpleNamespace(models=models)), models
 
 
 def test_텍스트마다_따로_감싸서_임베딩을_요청한다(config):
@@ -80,7 +80,7 @@ def test_생성_실패와_빈_답변은_정상_결과로_돌려주지_않는다(
 
 
 def test_키가_없으면_원인을_알_수_있다(config):
-    gemini = GeminiService(replace(config, gemini_api_key=""))
+    gemini = GeminiClient(replace(config, gemini_api_key=""))
 
     assert not gemini.is_configured
     with pytest.raises(ConfigurationError):
@@ -137,8 +137,8 @@ def test_동시에_처음_호출해도_클라이언트는_하나다(config, monk
         created.append(SimpleNamespace(models=FakeModels()))
         return created[-1]
 
-    monkeypatch.setattr("app.services.gemini_service.genai.Client", slow_client)
-    gemini = GeminiService(replace(config, gemini_api_key="test"))
+    monkeypatch.setattr("app.clients.gemini_client.genai.Client", slow_client)
+    gemini = GeminiClient(replace(config, gemini_api_key="test"))
     with ThreadPoolExecutor(max_workers=8) as executor:
         list(executor.map(gemini.generate, ["질문"] * 8))
 

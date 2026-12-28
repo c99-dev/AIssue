@@ -35,7 +35,7 @@ class Config:
     gemini_timeout_seconds: int = 60
     gemini_max_attempts: int = 4
     # Gemini의 호출 한도는 1분 단위라 인덱싱은 1분 넘게 기다렸다가 이어서 한다.
-    indexing_max_attempts: int = 7
+    embedding_max_attempts: int = 7
 
     github_token: str = field(default="", repr=False)
 
@@ -53,7 +53,7 @@ class Config:
     max_chunks: int = 6000
     clone_timeout_seconds: int = 120
     indexing_workers: int = 1
-    max_indexing_attempts: int = 3
+    max_job_attempts: int = 3
 
     search_top_k: int = 10
     # hybrid: 벡터 + 키워드 검색, vector: 벡터 검색만

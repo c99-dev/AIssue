@@ -28,16 +28,14 @@ import faiss
 import numpy as np
 from dotenv import load_dotenv
 
+from app.clients.gemini_client import GeminiClient
 from app.core.config import Config
-from app.services.document_loader import (
-    CodeChunk,
-    DocumentLoader,
-    split_supporting,
-)
-from app.services.embeddings import CodeEmbedder, normalize
-from app.services.faiss_service import CodeIndex, KeywordIndex
-from app.services.gemini_service import GeminiService
-from app.services.issue_analyzer import search_query
+from app.generation.issue_analyzer import search_query
+from app.indexing.source_loader import SourceLoader
+from app.search.code_chunk import CodeChunk, split_supporting
+from app.search.code_index import CodeIndex
+from app.search.embedder import CodeEmbedder, normalize
+from app.search.keyword_index import KeywordIndex
 from evaluation.cases import Case, checkout, load_cases
 
 RESULTS = Path(__file__).with_name("results.json")
@@ -46,7 +44,7 @@ LEGACY_OVERLAP = 500
 FILE_RANKS = (1, 3, 5)
 
 
-class CachedGemini(GeminiService):
+class CachedGemini(GeminiClient):
     """한 번 받은 결과를 저장해 다시 쓴다.
 
     문항마다 커밋이 달라도 코드는 대부분 같다. 여러 문항이 같은 코드를 동시에 요청하지
@@ -115,13 +113,13 @@ class CachedGemini(GeminiService):
 
 
 class Evaluator:
-    def __init__(self, config: Config, gemini: GeminiService, cache: Path):
+    def __init__(self, config: Config, gemini: GeminiClient, cache: Path):
         self._gemini = gemini
         self._cache = cache
         self._top_k = config.search_top_k
         self._embedder = CodeEmbedder(gemini, config)
-        self._loader = DocumentLoader(config)
-        self._legacy_loader = DocumentLoader(
+        self._loader = SourceLoader(config)
+        self._legacy_loader = SourceLoader(
             replace(config, chunk_overlap=LEGACY_OVERLAP)
         )
         self._batch = config.embedding_batch_size

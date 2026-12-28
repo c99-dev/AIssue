@@ -5,9 +5,10 @@ import pytest
 
 from app.core.exceptions import IndexNotFoundError
 from app.core.repository import RepositoryRef
-from app.services.document_loader import CodeChunk
-from app.services.embeddings import normalize
-from app.services.faiss_service import IndexStore, KeywordIndex, tokenize
+from app.search.code_chunk import CodeChunk
+from app.search.embedder import normalize
+from app.search.index_store import IndexStore
+from app.search.keyword_index import KeywordIndex, tokenize
 
 REPOSITORY = RepositoryRef("pallets", "flask")
 CHUNKS = [

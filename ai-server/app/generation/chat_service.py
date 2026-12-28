@@ -1,9 +1,9 @@
 """저장소 문서와 코드를 근거로 질문에 답한다"""
 
-from app.core.prompts import prompts
+from app.clients.gemini_client import GeminiClient
 from app.core.repository import RepositoryRef
-from app.services.gemini_service import GeminiService
-from app.services.search_service import SearchService
+from app.generation import prompts
+from app.search.search_service import SearchService
 
 CONTEXT_CHUNKS = 6
 HISTORY_MESSAGES = 4
@@ -12,8 +12,8 @@ HISTORY_CHARS = 1_000
 DOCUMENT_CHARS = {"README": 8_000, "CONTRIBUTING": 6_000, "LICENSE": 1_000}
 
 
-class RepositoryContextService:
-    def __init__(self, gemini: GeminiService, search: SearchService):
+class ChatService:
+    def __init__(self, gemini: GeminiClient, search: SearchService):
         self._gemini = gemini
         self._search = search
 
@@ -41,9 +41,9 @@ class RepositoryContextService:
             "sources": [
                 {
                     "path": hit.chunk.path,
-                    "startLine": hit.chunk.start_line,
-                    "endLine": hit.chunk.end_line,
-                    "githubUrl": repository.file_url(
+                    "start_line": hit.chunk.start_line,
+                    "end_line": hit.chunk.end_line,
+                    "github_url": repository.file_url(
                         index.commit,
                         hit.chunk.path,
                         hit.chunk.start_line,

@@ -2,10 +2,10 @@
 
 import re
 
-from app.core.prompts import prompts
+from app.clients.gemini_client import GeminiClient
 from app.core.repository import RepositoryRef
-from app.services.faiss_service import IndexStore
-from app.services.gemini_service import GeminiService
+from app.generation import prompts
+from app.search.index_store import IndexStore
 
 MAX_README_CHARS = 12_000
 
@@ -15,7 +15,7 @@ _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
 class ReadmeSummarizer:
-    def __init__(self, gemini: GeminiService, store: IndexStore):
+    def __init__(self, gemini: GeminiClient, store: IndexStore):
         self._gemini = gemini
         self._store = store
 

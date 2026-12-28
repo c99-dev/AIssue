@@ -13,7 +13,7 @@ import re
 import subprocess
 from pathlib import Path, PurePosixPath
 
-from app.services.document_loader import EXCLUDED_DIRECTORIES, SOURCE_LANGUAGES
+from app.indexing.source_loader import EXCLUDED_DIRECTORIES, SOURCE_LANGUAGES
 
 REPOSITORIES = (
     "pallets/click",
