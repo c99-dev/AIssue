@@ -58,8 +58,6 @@ docker compose up --build
 
 Mai-Nova는 최성호(c99-dev), 민유진(gnxm37), 김지은(Pracrobo), 나상현(Soberanalysts)이 함께한 팀입니다. 2025년에 최성호는 Flask의 인덱싱·검색과 Express의 저장소·이슈·AI 연동, 배포를 맡았고, 민유진은 로그인·JWT 인증·결제·챗봇을, 김지은은 분석 완료 알림과 DB 설계를 맡았습니다.
 
-- 세 저장소의 커밋은 작성자와 날짜, 해시를 바꾸지 않고 합쳤습니다. 2025년 코드와 작업 과정은 커밋 기록에서 볼 수 있습니다.
-- 2025년 커밋 메시지의 `#41` 같은 번호는 합치기 전 저장소의 PR 번호입니다.
-- 회의록과 발표 자료: [AIssue-Meeting-Minutes](https://github.com/c99-dev/AIssue-Meeting-Minutes), [AIssue-Team-Profile](https://github.com/c99-dev/AIssue-Team-Profile), [시연 영상(2025년)](https://www.youtube.com/watch?v=ps95XQiVXHI)
+세 저장소의 커밋은 작성자, 날짜, 해시를 바꾸지 않고 합쳤습니다. 2025년의 PR과 리뷰, 이슈, 회의록, 발표 자료는 [2025년 개발 기록](docs/2025/README.md)에서 볼 수 있습니다. 당시 화면은 [시연 영상](https://www.youtube.com/watch?v=ps95XQiVXHI)에 있습니다.
 
 `backend/`는 [Apache License 2.0](backend/LICENSE)을 따릅니다.
