@@ -1,7 +1,7 @@
 """이슈 내용으로 검색했을 때 실제로 고친 파일이 상위에 나오는지 잰다.
 
-실행: python -m evaluation.evaluate --estimate   호출할 분량만 확인한다
-      python -m evaluation.evaluate              측정하고 results.json에 저장한다
+실행: python -m evaluation.evaluate_search --estimate   호출할 분량만 확인한다
+      python -m evaluation.evaluate_search              측정하고 search_results.json에 저장한다
 
 이슈마다 PR이 고치기 전 커밋의 코드를 검색하므로 정답이 코드에 섞이지 않는다.
 모두 같은 파일, 같은 모델, 같은 검색 문장을 쓴다.
@@ -13,10 +13,7 @@
 """
 
 import argparse
-import hashlib
 import json
-import sqlite3
-import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
@@ -35,84 +32,14 @@ from app.search.code_chunk import CodeChunk, split_supporting
 from app.search.code_index import CodeIndex
 from app.search.embedder import CodeEmbedder, normalize
 from app.search.keyword_index import KeywordIndex
-from app.usage.ai_task import AiTask, Feature
-from app.usage.usage_store import UsageStore
+from evaluation.cached_gemini import TASK, CachedGemini
 from evaluation.cases import Case, checkout, load_cases
 from evaluation.legacy import CharacterSplitter, preprocess
 
-RESULTS = Path(__file__).with_name("results.json")
+RESULTS = Path(__file__).with_name("search_results.json")
 MODES = ("legacy", "vector", "keyword", "hybrid-full", "hybrid")
 LEGACY_OVERLAP = 500
 FILE_RANKS = (1, 3, 5)
-TASK = AiTask(Feature.CODE_SEARCH)
-
-
-class CachedGemini(GeminiClient):
-    """한 번 받은 결과를 저장해 다시 쓴다.
-
-    문항마다 커밋이 달라도 코드는 대부분 같다. 여러 문항이 같은 코드를 동시에 요청하지
-    않도록 embed는 없는 것을 모아 두기만 하고, embed_missing이 한 번씩 호출한다.
-    """
-
-    def __init__(self, config: Config, path: Path, *, offline: bool):
-        super().__init__(config, UsageStore(path.with_name("usage.db")))
-        self._offline = offline
-        self._lock = threading.Lock()
-        self._db = sqlite3.connect(path, check_same_thread=False)
-        self._db.execute(
-            "CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value BLOB)"
-        )
-        self.missing: dict[str, str] = {}
-
-    def embed(self, texts, task=None, task_type=None, *, attempts=0):
-        dimension = self._config.embedding_dimension
-        vectors = []
-        for text in texts:
-            key = _key(self._config.embedding_model, dimension, text)
-            value = self._get(key)
-            if value is None:
-                self.missing[key] = text
-                vectors.append(np.ones(dimension, dtype=np.float32))
-            else:
-                vectors.append(np.frombuffer(value, dtype=np.float32))
-        return vectors
-
-    def embed_missing(self) -> None:
-        items = list(self.missing.items())
-        size = self._config.embedding_batch_size
-        batches = [items[start : start + size] for start in range(0, len(items), size)]
-
-        def embed_batch(batch: list[tuple[str, str]]) -> None:
-            vectors = super(CachedGemini, self).embed([text for _, text in batch], TASK)
-            for (key, _), vector in zip(batch, vectors, strict=True):
-                self._put(key, np.asarray(vector, dtype=np.float32).tobytes())
-
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            for done, _ in enumerate(executor.map(embed_batch, batches), start=1):
-                if done % 20 == 0 or done == len(batches):
-                    print(f"임베딩 {done}/{len(batches)}", flush=True)
-        self.missing.clear()
-
-    def generate(self, prompt, task, **options):
-        key = _key(self._config.llm_model, prompt)
-        value = self._get(key)
-        if value is None:
-            if self._offline:
-                return '{"query": "-"}'
-            value = super().generate(prompt, task, **options)
-            self._put(key, value)
-        return value
-
-    def _get(self, key: str):
-        with self._lock:
-            row = self._db.execute(
-                "SELECT value FROM cache WHERE key = ?", (key,)
-            ).fetchone()
-        return row[0] if row else None
-
-    def _put(self, key: str, value) -> None:
-        with self._lock, self._db:
-            self._db.execute("INSERT OR REPLACE INTO cache VALUES (?, ?)", (key, value))
 
 
 class Evaluator:
@@ -210,10 +137,6 @@ def summarize(ranks: list[int | None]) -> dict:
         },
         "mrr": round(sum(1 / rank for rank in found) / len(ranks), 3),
     }
-
-
-def _key(*parts) -> str:
-    return hashlib.sha256("\0".join(map(str, parts)).encode()).hexdigest()
 
 
 def run(cases: list[Case], rankings: Callable[[Case], dict], workers: int) -> dict:

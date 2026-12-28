@@ -86,9 +86,12 @@ SUBMIT_ANALYSIS = Tool(
 
 
 class IssueAnalyzer:
-    def __init__(self, gemini: GeminiClient, search: SearchService):
+    def __init__(
+        self, gemini: GeminiClient, search: SearchService, *, max_turns: int = MAX_TURNS
+    ):
         self._gemini = gemini
         self._search = search
+        self._max_turns = max_turns
 
     def analyze(self, repository: RepositoryRef, title: str, body: str) -> dict:
         """검색 결과에서 시작해 모델이 필요한 코드를 더 찾아 읽고 결론을 내게 한다."""
@@ -131,9 +134,9 @@ class IssueAnalyzer:
             max_output_tokens=8192,
         )
         deadline = time.monotonic() + MAX_EXPLORE_SECONDS
-        for turn in range(1, MAX_TURNS + 1):
+        for turn in range(1, self._max_turns + 1):
             # 마지막에는 제출만 할 수 있게 해 반드시 끝나게 한다.
-            is_last = turn == MAX_TURNS or time.monotonic() > deadline
+            is_last = turn == self._max_turns or time.monotonic() > deadline
             calls = conversation.request_calls(
                 only=SUBMIT_ANALYSIS.name if is_last else None
             )

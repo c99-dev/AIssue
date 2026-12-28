@@ -21,6 +21,7 @@ DATASET = Path(__file__).with_name("dataset.json")
 class Case:
     repository: str
     issue: int
+    pull_request: int
     commit: str
     files: frozenset[str]
     title: str
@@ -60,6 +61,7 @@ def load_cases(cache: Path, repository: str | None = None) -> list[Case]:
             Case(
                 repository=item["repository"],
                 issue=item["issue"],
+                pull_request=item["pull_request"],
                 commit=item["commit"],
                 files=frozenset(item["files"]),
                 title=issue["title"],
@@ -84,6 +86,20 @@ def checkout(cache: Path, case: Case) -> Iterator[Path]:
         yield Path(directory)
 
 
+def load_changes(cache: Path, cases: list[Case]) -> dict[str, dict[str, str]]:
+    """문항마다 PR이 고친 파일의 diff를 받는다."""
+    path = cache / "changes.json"
+    changes = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    missing = [case for case in cases if case.id not in changes]
+    with ThreadPoolExecutor(max_workers=6) as executor:
+        for case, patches in zip(
+            missing, executor.map(_fetch_patches, missing), strict=True
+        ):
+            changes[case.id] = patches
+    path.write_text(json.dumps(changes, ensure_ascii=False), encoding="utf-8")
+    return changes
+
+
 def _clone(cache: Path, repository: str, commits: set[str]) -> None:
     target = _mirror(cache, repository)
     url = f"https://github.com/{repository}.git"
@@ -102,14 +118,23 @@ def _mirror(cache: Path, repository: str) -> Path:
     return cache / f"{repository.replace('/', '__')}.git"
 
 
+def _fetch_patches(case: Case) -> dict[str, str]:
+    files = _github(f"repos/{case.repository}/pulls/{case.pull_request}/files")
+    return {
+        file["filename"]: file["patch"]
+        for file in files
+        if file["filename"] in case.files
+    }
+
+
 def _fetch_issue(repository: str, number: int) -> dict:
-    output = subprocess.run(
-        ["gh", "api", f"repos/{repository}/issues/{number}"],
-        check=True,
-        capture_output=True,
-    ).stdout
-    issue = json.loads(output)
+    issue = _github(f"repos/{repository}/issues/{number}")
     return {"title": issue["title"], "body": issue["body"] or ""}
+
+
+def _github(path: str):
+    command = ["gh", "api", f"{path}?per_page=100"]
+    return json.loads(subprocess.run(command, check=True, capture_output=True).stdout)
 
 
 def _case_id(repository: str, issue: int) -> str:
