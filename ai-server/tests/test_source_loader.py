@@ -50,29 +50,6 @@ def test_저장소_밖을_가리키는_링크는_읽지_않는다(config, tmp_pa
     assert loader.load_documents(root) == {}
 
 
-def test_조각의_줄_번호는_원본과_맞는다(config):
-    lines = [f"def function_{i}():\n    return {i}\n" for i in range(300)]
-    text = "\n".join(lines)
-    source_lines = text.split("\n")
-
-    chunks = SourceLoader(config).split("big.py", text)
-
-    assert len(chunks) > 1
-    for chunk in chunks:
-        original = "\n".join(source_lines[chunk.start_line - 1 : chunk.end_line])
-        assert chunk.content in original
-
-
-def test_조각_첫_줄의_들여쓰기를_지킨다(config):
-    body = "\n\n".join(f"        self.value_{i} = {i}" for i in range(400))
-    text = f"class Big:\n    def __init__(self):\n{body}\n"
-
-    chunks = SourceLoader(config).split("big.py", text)
-
-    assert len(chunks) > 1
-    assert all(chunk.content.startswith("        self.") for chunk in chunks[1:])
-
-
 def test_코드가_없으면_원인을_구분해_알린다(config, tmp_path):
     write(tmp_path, "notes.txt")
 

@@ -83,7 +83,7 @@ class RepositoryIndexer:
         known = previous.vectors_by_content() if previous else {}
         keys = [content_key(chunk) for chunk in chunks]
         missing = {
-            key: (chunk.path, chunk.content)
+            key: chunk
             for key, chunk in zip(keys, chunks, strict=True)
             if key not in known
         }

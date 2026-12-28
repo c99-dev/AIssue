@@ -95,7 +95,7 @@ langchain-core==1.9.7
 langchain-protocol==0.0.22
     # via langchain-core
 langchain-text-splitters==1.2.0
-    # via -r requirements.in
+    # via -r requirements-dev.in
 langsmith==0.18.3
     # via langchain-core
 markupsafe==3.0.4
@@ -166,6 +166,32 @@ tenacity==9.1.4
     # via
     #   google-genai
     #   langchain-core
+tree-sitter==0.27.0
+    # via -r requirements.in
+tree-sitter-c==0.24.2
+    # via -r requirements.in
+tree-sitter-c-sharp==0.25.1
+    # via -r requirements.in
+tree-sitter-cpp==0.23.4
+    # via -r requirements.in
+tree-sitter-go==0.25.0
+    # via -r requirements.in
+tree-sitter-java==0.23.5
+    # via -r requirements.in
+tree-sitter-javascript==0.25.0
+    # via -r requirements.in
+tree-sitter-kotlin==1.1.0
+    # via -r requirements.in
+tree-sitter-php==0.26.0
+    # via -r requirements.in
+tree-sitter-python==0.25.0
+    # via -r requirements.in
+tree-sitter-ruby==0.23.1
+    # via -r requirements.in
+tree-sitter-rust==0.24.2
+    # via -r requirements.in
+tree-sitter-typescript==0.23.2
+    # via -r requirements.in
 truststore==0.10.5 ; sys_platform != 'emscripten'
     # via
     #   httpcore2

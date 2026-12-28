@@ -8,6 +8,7 @@ import pytest
 
 from app.clients.gemini_client import GeminiClient
 from app.core.exceptions import ConfigurationError, EmbeddingError, GenerationError
+from app.search.code_chunk import CodeChunk
 from app.search.embedder import CodeEmbedder
 
 
@@ -49,7 +50,7 @@ def test_인덱싱은_분당_한도가_풀릴_때까지_기다리고_질의는_�
     gemini, models = service(config)
     embedder = CodeEmbedder(gemini, config)
 
-    embedder.embed_documents([("a.py", "코드")])
+    embedder.embed_documents([CodeChunk("a.py", 1, 1, "코드", "Login.check")])
     embedder.embed_query("질문")
 
     document, query = (call[2].http_options.retry_options for call in models.calls)
@@ -91,7 +92,7 @@ def test_새_모델은_용도를_본문에_적는다(config):
     gemini, models = service(config)
     embedder = CodeEmbedder(gemini, config)
 
-    embedder.embed_documents([("a.py", "x = 1")])
+    embedder.embed_documents([CodeChunk("a.py", 1, 1, "x = 1")])
     vector = embedder.embed_query("x는 무엇인가")
 
     texts = [contents[0].parts[0].text for _, contents, _ in models.calls]
@@ -108,7 +109,7 @@ def test_예전_모델은_용도를_설정값으로_넘긴다(config):
     gemini, models = service(config)
     embedder = CodeEmbedder(gemini, config)
 
-    embedder.embed_documents([("a.py", "x = 1")])
+    embedder.embed_documents([CodeChunk("a.py", 1, 1, "x = 1")])
     embedder.embed_query("x")
 
     assert [options.task_type for _, _, options in models.calls] == [
@@ -123,7 +124,9 @@ def test_여러_묶음의_순서를_지킨다(config):
             return [[float(text.rsplit(" ", 1)[1]) + 1, 1.0] for text in texts]
 
     embedder = CodeEmbedder(Ordered(), replace(config, embedding_batch_size=2))
-    vectors = embedder.embed_documents([("f", str(number)) for number in range(7)])
+    vectors = embedder.embed_documents(
+        [CodeChunk("f", 1, 1, str(number)) for number in range(7)]
+    )
 
     ratios = vectors[:, 0] / vectors[:, 1]
     assert np.allclose(ratios, np.arange(7) + 1)

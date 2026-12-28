@@ -18,7 +18,7 @@ from app.search.code_chunk import CodeChunk
 from app.search.code_index import CodeIndex
 
 # 분할 방식이나 임베딩 입력 형식을 바꾸면 올린다. 예전 인덱스는 다시 만든다.
-INDEX_FORMAT = 1
+INDEX_FORMAT = 2
 
 
 class IndexStore:
@@ -36,7 +36,6 @@ class IndexStore:
             "embedding_model": config.embedding_model,
             "embedding_dimension": config.embedding_dimension,
             "chunk_size": config.chunk_size,
-            "chunk_overlap": config.chunk_overlap,
         }
         self._loaded: OrderedDict[str, CodeIndex] = OrderedDict()
         self._lock = threading.RLock()

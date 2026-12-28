@@ -1,7 +1,8 @@
 import pytest
 
 from evaluation.build_dataset import is_source, to_case
-from evaluation.evaluate import distinct, legacy_preprocess, rank_of_answer, summarize
+from evaluation.evaluate import distinct, rank_of_answer, summarize
+from evaluation.legacy import preprocess
 
 
 def pull_request(**changes):
@@ -84,6 +85,4 @@ def test_고친_파일의_순위로_적중률을_계산한다():
 
 
 def test_예전_방식은_질의의_기호를_지운다():
-    assert legacy_preprocess("app.config.from_object() 오류") == (
-        "appconfigfrom_object 오류"
-    )
+    assert preprocess("app.config.from_object() 오류") == ("appconfigfrom_object 오류")

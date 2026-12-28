@@ -7,6 +7,7 @@ import numpy as np
 
 from app.clients.gemini_client import GeminiClient
 from app.core.config import Config
+from app.search.code_chunk import CodeChunk
 
 # task_type 설정을 받는 예전 모델. gemini-embedding-2부터는 본문에 용도를 적는다.
 _TASK_TYPE_MODELS = ("gemini-embedding-001",)
@@ -22,18 +23,20 @@ class CodeEmbedder:
 
     def embed_documents(
         self,
-        documents: list[tuple[str, str]],
+        chunks: list[CodeChunk],
         on_progress: Callable[[int, int], None] | None = None,
     ) -> np.ndarray:
-        """(파일 경로, 코드) 목록을 임베딩한다. 하나라도 실패하면 예외를 던진다.
+        """코드 조각을 임베딩한다. 하나라도 실패하면 예외를 던진다.
 
-        실패한 문서를 빼고 저장하면 검색되지 않는 파일이 있다는 사실을 알 수 없다.
+        실패한 조각을 빼고 저장하면 검색되지 않는 파일이 있다는 사실을 알 수 없다.
         """
         if self._uses_task_type:
-            texts = [f"{path}\n{code}" for path, code in documents]
+            texts = [f"{chunk.title}\n{chunk.content}" for chunk in chunks]
             task_type = "RETRIEVAL_DOCUMENT"
         else:
-            texts = [f"title: {path} | text: {code}" for path, code in documents]
+            texts = [
+                f"title: {chunk.title} | text: {chunk.content}" for chunk in chunks
+            ]
             task_type = None
 
         starts = range(0, len(texts), self._batch_size)

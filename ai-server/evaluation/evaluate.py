@@ -15,7 +15,6 @@
 import argparse
 import hashlib
 import json
-import re
 import sqlite3
 import threading
 from collections.abc import Callable
@@ -37,6 +36,7 @@ from app.search.code_index import CodeIndex
 from app.search.embedder import CodeEmbedder, normalize
 from app.search.keyword_index import KeywordIndex
 from evaluation.cases import Case, checkout, load_cases
+from evaluation.legacy import CharacterSplitter, preprocess
 
 RESULTS = Path(__file__).with_name("results.json")
 MODES = ("legacy", "vector", "keyword", "hybrid-full", "hybrid")
@@ -120,7 +120,7 @@ class Evaluator:
         self._embedder = CodeEmbedder(gemini, config)
         self._loader = SourceLoader(config)
         self._legacy_loader = SourceLoader(
-            replace(config, chunk_overlap=LEGACY_OVERLAP)
+            config, CharacterSplitter(config.chunk_size, LEGACY_OVERLAP)
         )
         self._batch = config.embedding_batch_size
 
@@ -141,7 +141,7 @@ class Evaluator:
         query = search_query(self._gemini, case.title, case.body)
         if "legacy" in modes:
             vectors = self._embed_raw([chunk.content for chunk in legacy])
-            question = self._embed_raw([legacy_preprocess(query)])
+            question = self._embed_raw([preprocess(query)])
             results["legacy"] = _search(legacy, vectors, question, self._top_k)
         if "vector" in modes or "hybrid-full" in modes:
             vectors = self._embed_chunks(chunks)
@@ -164,9 +164,7 @@ class Evaluator:
         return {mode: distinct(paths) for mode, paths in results.items()}
 
     def _embed_chunks(self, chunks: list[CodeChunk]) -> np.ndarray:
-        return self._embedder.embed_documents(
-            [(chunk.path, chunk.content) for chunk in chunks]
-        )
+        return self._embedder.embed_documents(chunks)
 
     def _embed_raw(self, texts: list[str]) -> np.ndarray:
         vectors = []
@@ -186,12 +184,6 @@ def _search(
     index.add(vectors)
     hits = CodeIndex(chunks, index, {}, "").search(question, top_k, keywords)
     return [hit.chunk.path for hit in hits]
-
-
-def legacy_preprocess(text: str) -> str:
-    """2025년 코드가 검색 문장에 하던 처리를 그대로 옮긴 것"""
-    text = re.sub(r"\s+", " ", text.strip())
-    return re.sub(r"[^\w\s]", "", text).lower()
 
 
 def distinct(paths: list[str]) -> list[str]:

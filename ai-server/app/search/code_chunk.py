@@ -16,6 +16,12 @@ class CodeChunk:
     start_line: int
     end_line: int
     content: str
+    # 조각을 감싼 클래스와 함수. (HelpFormatter.write_dl)
+    scope: str = ""
+
+    @property
+    def title(self) -> str:
+        return f"{self.path} {self.scope}".rstrip()
 
 
 def is_supporting(path: str) -> bool:

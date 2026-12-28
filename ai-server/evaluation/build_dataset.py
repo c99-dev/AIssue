@@ -13,7 +13,8 @@ import re
 import subprocess
 from pathlib import Path, PurePosixPath
 
-from app.indexing.source_loader import EXCLUDED_DIRECTORIES, SOURCE_LANGUAGES
+from app.indexing.code_splitter import GRAMMARS
+from app.indexing.source_loader import EXCLUDED_DIRECTORIES
 
 REPOSITORIES = (
     "pallets/click",
@@ -106,7 +107,7 @@ def to_case(repository: str, pull: dict) -> dict | None:
 def is_source(path: str) -> bool:
     parsed = PurePosixPath(path)
     return (
-        parsed.suffix.lower() in SOURCE_LANGUAGES
+        parsed.suffix.lower() in GRAMMARS
         and not _TEST_PATH.search(path.lower())
         and not EXCLUDED_DIRECTORIES.intersection(parsed.parts[:-1])
     )

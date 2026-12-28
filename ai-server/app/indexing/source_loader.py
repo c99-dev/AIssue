@@ -4,48 +4,12 @@ import logging
 import os
 from pathlib import Path
 
-from langchain_text_splitters import Language, RecursiveCharacterTextSplitter
-
 from app.core.config import Config
 from app.core.exceptions import NoSourceFilesError, RepositoryTooLargeError
+from app.indexing.code_splitter import GRAMMARS, CodeSplitter
 from app.search.code_chunk import CodeChunk, is_supporting
 
 logger = logging.getLogger(__name__)
-
-# 확장자별 분할 기준. None은 언어 구분 없이 줄 단위로 나눈다.
-SOURCE_LANGUAGES: dict[str, Language | None] = {
-    ".py": Language.PYTHON,
-    ".js": Language.JS,
-    ".jsx": Language.JS,
-    ".mjs": Language.JS,
-    ".cjs": Language.JS,
-    ".ts": Language.TS,
-    ".tsx": Language.TS,
-    ".java": Language.JAVA,
-    ".kt": Language.KOTLIN,
-    ".kts": Language.KOTLIN,
-    ".c": Language.C,
-    ".h": Language.C,
-    ".cc": Language.CPP,
-    ".cpp": Language.CPP,
-    ".cxx": Language.CPP,
-    ".hpp": Language.CPP,
-    ".cs": Language.CSHARP,
-    ".go": Language.GO,
-    ".rb": Language.RUBY,
-    ".php": Language.PHP,
-    ".swift": Language.SWIFT,
-    ".rs": Language.RUST,
-    ".scala": Language.SCALA,
-    ".sol": Language.SOL,
-    ".vue": Language.HTML,
-    ".svelte": Language.HTML,
-    ".html": Language.HTML,
-    ".css": None,
-    ".scss": None,
-    ".sql": None,
-    ".sh": None,
-}
 
 EXCLUDED_DIRECTORIES = {
     ".git",
@@ -77,13 +41,12 @@ MAX_DOCUMENT_CHARS = 50_000
 
 
 class SourceLoader:
-    def __init__(self, config: Config):
+    def __init__(self, config: Config, splitter: CodeSplitter | None = None):
         self._max_file_bytes = config.max_file_kb * 1024
         self._max_source_bytes = config.max_source_mb * 1024 * 1024
         self._max_source_mb = config.max_source_mb
         self._max_chunks = config.max_chunks
-        self._chunk_size = config.chunk_size
-        self._chunk_overlap = config.chunk_overlap
+        self._splitter = splitter or CodeSplitter(config.chunk_size)
 
     def load_chunks(
         self, root: Path, max_source_mb: int | None = None
@@ -113,7 +76,7 @@ class SourceLoader:
                     f"테스트와 예제를 뺀 코드가 {max_source_mb}MB를 넘어 "
                     "분석할 수 없습니다."
                 )
-            chunks.extend(self.split(path, text))
+            chunks.extend(self._splitter.split(path, text))
             if len(chunks) > self._max_chunks:
                 raise RepositoryTooLargeError(
                     f"코드 조각이 {self._max_chunks:,}개를 넘어 분석할 수 없습니다."
@@ -146,33 +109,6 @@ class SourceLoader:
                     }
         return documents
 
-    def split(self, path: str, text: str) -> list[CodeChunk]:
-        options = {
-            "chunk_size": self._chunk_size,
-            "chunk_overlap": self._chunk_overlap,
-            "add_start_index": True,
-        }
-        language = SOURCE_LANGUAGES.get(Path(path).suffix.lower())
-        splitter = (
-            RecursiveCharacterTextSplitter.from_language(language, **options)
-            if language
-            else RecursiveCharacterTextSplitter(**options)
-        )
-
-        chunks = []
-        for document in splitter.create_documents([text]):
-            start = document.metadata["start_index"]
-            start_line = text.count("\n", 0, start) + 1
-            # 분할기가 지운 첫 줄의 들여쓰기를 되돌린다.
-            indent = text[text.rfind("\n", 0, start) + 1 : start]
-            content = document.page_content
-            if indent.isspace():
-                content = indent + content
-            chunks.append(
-                CodeChunk(path, start_line, start_line + content.count("\n"), content)
-            )
-        return chunks
-
     def _source_files(self, root: Path) -> list[Path]:
         files = []
         for current, directories, names in os.walk(root, followlinks=False):
@@ -181,7 +117,7 @@ class SourceLoader:
             )
             for name in sorted(names):
                 lowered = name.lower()
-                if Path(lowered).suffix in SOURCE_LANGUAGES and not lowered.endswith(
+                if Path(lowered).suffix in GRAMMARS and not lowered.endswith(
                     EXCLUDED_SUFFIXES
                 ):
                     files.append(Path(current) / name)

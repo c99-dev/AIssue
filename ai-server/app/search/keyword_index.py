@@ -31,7 +31,7 @@ class KeywordIndex:
         postings: dict[str, list[tuple[int, int]]] = defaultdict(list)
         lengths = np.zeros(len(chunks), dtype=np.float32)
         for index, chunk in enumerate(chunks):
-            counts = Counter(tokenize(f"{chunk.path}\n{chunk.content}"))
+            counts = Counter(tokenize(f"{chunk.title}\n{chunk.content}"))
             lengths[index] = sum(counts.values())
             for token, count in counts.items():
                 postings[token].append((index, count))

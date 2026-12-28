@@ -91,4 +91,4 @@ class CodeIndex:
 
 
 def content_key(chunk: CodeChunk) -> str:
-    return hashlib.sha256(f"{chunk.path}\0{chunk.content}".encode()).hexdigest()
+    return hashlib.sha256(f"{chunk.title}\0{chunk.content}".encode()).hexdigest()

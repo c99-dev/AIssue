@@ -43,7 +43,6 @@ class Config:
 
     # 인덱싱 범위와 비용 상한
     chunk_size: int = 2000
-    chunk_overlap: int = 200
     embedding_batch_size: int = 50
     embedding_workers: int = 2
     max_source_mb: int = 10

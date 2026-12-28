@@ -1,3 +1,4 @@
 -r requirements.in
+langchain-text-splitters
 pytest
 ruff
