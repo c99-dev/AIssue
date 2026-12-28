@@ -81,13 +81,12 @@ jobs:
           docker compose run --rm backend node database/setup.js
           docker compose run --rm backend node database/setup.js
       - run: docker compose up --detach --wait --wait-timeout 180
-      - name: 화면, API, 막아 둔 경로 확인
+      - name: 화면과 API 확인
         run: |
           status() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
           curl -fsS http://localhost:8090/api/healthz
-          test "$(status http://localhost:8090/dashboard)" = 200
-          test "$(status http://localhost:8090/api/repositories/tracked)" = 401
-          test "$(status -X POST http://localhost:8090/api/internal/analysis-complete)" = 404
+          test "$(status http://localhost:8090/issues)" = 200
+          test "$(status http://localhost:8090/api/issues/recent)" = 401
       - if: failure()
         run: docker compose logs --tail 100
 

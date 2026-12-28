@@ -8,8 +8,8 @@
 ```
 
 - MySQL은 `backend`만 접근할 수 있는 별도 네트워크에 둡니다.
-- `/api/internal/`은 분석 서버가 결과를 알리는 경로라 `web`에서 404로 막고, Express에서도 토큰을 확인합니다.
-- `ai-server`는 작업 큐가 프로세스 안에 있어 worker 하나와 thread 여러 개로 실행합니다.
+- `ai-server`는 밖에서 접근할 수 없고 `backend`가 보내는 토큰을 확인합니다. 내려받은 코드를 메모리에 두고 함께 쓰므로 worker 하나와 thread 여러 개로 실행합니다.
+- 컨테이너를 교체할 때 진행 중인 분석이 끝나기를 3분까지 기다립니다.
 
 ## 새 버전 배포
 
@@ -70,7 +70,7 @@ sudo env TAG=$(cat current-tag) docker compose exec -T mysql \
   sh -c 'mysqldump --no-tablespaces -u aissue -p"$MYSQL_PASSWORD" aissue' > backup.sql
 ```
 
-테이블 구조는 배포할 때 `backend/database/migrations`에서 아직 실행하지 않은 파일만 번호 순서대로 실행합니다. 새 버전이 실패하면 이전 이미지로 돌아가므로, 이전 버전이 쓰는 열과 테이블은 같은 배포에서 지우지 않습니다. 인덱스와 작업 기록은 `ai-data` 볼륨에 있고, 지워져도 저장소를 다시 분석하면 됩니다.
+테이블 구조는 배포할 때 `backend/database/migrations`에서 아직 실행하지 않은 파일만 번호 순서대로 실행합니다. 새 버전이 실패하면 이전 이미지로 돌아가므로, 이전 버전이 쓰는 열과 테이블은 같은 배포에서 지우지 않습니다. `ai-data` 볼륨에는 내려받은 코드와 임베딩, AI 사용 기록이 있습니다. 지워지면 코드와 임베딩은 다음 분석 때 다시 만들고, 사용 기록만 사라집니다.
 
 ## 로컬에서 전체 실행
 

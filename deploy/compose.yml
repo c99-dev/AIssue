@@ -31,6 +31,8 @@ services:
     networks: [app, data]
     cap_drop: [ALL]
     mem_limit: 512m
+    # 끄기 전에 진행 중인 분석을 저장한다.
+    stop_grace_period: 3m
     depends_on: { mysql: { condition: service_healthy } }
     environment:
       HOST: 0.0.0.0
@@ -45,8 +47,6 @@ services:
       MYSQL_DATABASE: aissue
       MYSQL_USER: aissue
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?}
-      SERVICE_MAIL: ${SERVICE_MAIL:-}
-      SERVICE_PASSWORD: ${SERVICE_PASSWORD:-}
     healthcheck:
       test: wget -qO- http://127.0.0.1:3001/healthz >/dev/null
       interval: 10s
@@ -59,11 +59,10 @@ services:
     networks: [app]
     cap_drop: [ALL]
     mem_limit: 2g
+    stop_grace_period: 3m
     environment:
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?}
-      ANALYSIS_CALLBACK_URL: http://backend:3001/internal/analysis-complete
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
     volumes: ["ai-data:/data"]
     healthcheck:
       test: python -c "import urllib.request as r; r.urlopen('http://127.0.0.1:3002/healthz', timeout=5)"
