@@ -1,3 +1,5 @@
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -109,3 +111,19 @@ def test_여러_묶음의_순서를_지킨다(config):
 
     ratios = vectors[:, 0] / vectors[:, 1]
     assert np.allclose(ratios, np.arange(7) + 1)
+
+
+def test_동시에_처음_호출해도_클라이언트는_하나다(config, monkeypatch):
+    created = []
+
+    def slow_client(**_options):
+        time.sleep(0.02)
+        created.append(SimpleNamespace(models=FakeModels()))
+        return created[-1]
+
+    monkeypatch.setattr("app.services.gemini_service.genai.Client", slow_client)
+    gemini = GeminiService(replace(config, gemini_api_key="test"))
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        list(executor.map(gemini.generate, ["질문"] * 8))
+
+    assert len(created) == 1

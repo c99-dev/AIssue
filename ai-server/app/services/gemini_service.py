@@ -17,29 +17,20 @@ class GeminiService:
     """텍스트 생성과 임베딩을 한 클라이언트로 처리한다. 재시도는 SDK에 맡긴다."""
 
     def __init__(self, config: Config, client: genai.Client | None = None):
+        # 처음 호출할 때 만들면 여러 thread가 동시에 만들 수 있다. 그때 버려진
+        # 클라이언트가 정리되면서 아직 쓰고 있는 연결까지 닫힌다.
+        if client is None and config.gemini_api_key:
+            client = _create_client(config)
         self._config = config
         self._client = client
 
     @property
     def is_configured(self) -> bool:
-        return self._client is not None or bool(self._config.gemini_api_key)
+        return self._client is not None
 
     def _get_client(self) -> genai.Client:
         if self._client is None:
-            if not self._config.gemini_api_key:
-                raise ConfigurationError("GEMINI_API_KEY가 설정되지 않았습니다.")
-            self._client = genai.Client(
-                api_key=self._config.gemini_api_key,
-                http_options=types.HttpOptions(
-                    timeout=self._config.gemini_timeout_seconds * 1000,
-                    retry_options=types.HttpRetryOptions(
-                        attempts=self._config.gemini_max_attempts,
-                        initial_delay=2,
-                        max_delay=30,
-                        http_status_codes=_RETRY_STATUS_CODES,
-                    ),
-                ),
-            )
+            raise ConfigurationError("GEMINI_API_KEY가 설정되지 않았습니다.")
         return self._client
 
     def generate(
@@ -101,6 +92,21 @@ class GeminiService:
                 f"임베딩 개수가 맞지 않습니다. (요청 {len(texts)}, 응답 {len(vectors)})"
             )
         return vectors
+
+
+def _create_client(config: Config) -> genai.Client:
+    return genai.Client(
+        api_key=config.gemini_api_key,
+        http_options=types.HttpOptions(
+            timeout=config.gemini_timeout_seconds * 1000,
+            retry_options=types.HttpRetryOptions(
+                attempts=config.gemini_max_attempts,
+                initial_delay=2,
+                max_delay=30,
+                http_status_codes=_RETRY_STATUS_CODES,
+            ),
+        ),
+    )
 
 
 def _log_failure(task: str, error: Exception) -> None:
