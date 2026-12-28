@@ -1,43 +1,36 @@
-import { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import authUtils from '../utils/auth';
-import authService from '../services/authService';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ErrorMessage, Loading } from '../components/state-message';
+import { useAuth } from '../hooks/use-auth';
 
+// GitHub 로그인 화면에서 돌아온 주소. code는 한 번만 쓸 수 있다.
 export default function OAuthCallback() {
+  const { login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const isRequested = useRef(false);
+  const [error, setError] = useState(null);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get('code');
+    if (isRequested.current) return;
+    isRequested.current = true;
 
-    if (code) {
-      authService.processGithubCallback(code)
-        .then(({ success, data }) => {
-          if (success && data.accessToken) {
-            localStorage.setItem('accessToken', data.accessToken);
-
-            // accessToken에서 payload 추출
-            const payload = authUtils.parseJwt(data.accessToken);
-            if (payload?.userId) localStorage.setItem('userId', payload.userId);
-            if (payload?.username) localStorage.setItem('username', payload.username);
-            if (payload?.email) localStorage.setItem('email', payload.email);
-            if (payload?.avatarUrl) localStorage.setItem('avatarUrl', payload.avatarUrl);
-
-            // 로그인 상태 변경 이벤트 발생
-            window.dispatchEvent(new Event('loginStateChanged'));
-
-            navigate('/dashboard', { replace: true });
-          } else {
-            navigate('/login', { replace: true });
-          }
-        })
-        .catch(() => {
-          navigate('/login', { replace: true });
-        });
-    } else {
-      navigate('/login', { replace: true });
+    if (!searchParams.get('code')) {
+      setError(new Error('GitHub 로그인이 취소되었습니다.'));
+      return;
     }
-  }, [navigate]);
+    login(searchParams.get('code'), searchParams.get('state'))
+      .then(() => navigate('/dashboard', { replace: true }))
+      .catch(setError);
+  }, [login, navigate, searchParams]);
 
-  return null;
+  if (!error) return <Loading message="로그인하는 중..." />;
+  return (
+    <div className="text-center">
+      <ErrorMessage error={error} />
+      <Link to="/login" className="text-link hover:underline">
+        로그인 화면으로
+      </Link>
+    </div>
+  );
 }
