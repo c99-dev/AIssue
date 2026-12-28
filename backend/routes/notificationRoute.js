@@ -1,9 +1,11 @@
 import express from 'express';
 import notificationController from '../controllers/notificationController.js';
+import { authenticate, authenticateByCookie } from '../middlewares/authMiddleware.js';
+
 const router = express.Router();
 
-// 브라우저 알림 SSE 스트림 연결
-router.get('/stream', notificationController.initializeSseConnection);
-router.get('/email', notificationController.getEmailStatus);
-router.post('/email', notificationController.sendEmailNotificationStatus);
+router.get('/stream', authenticateByCookie, notificationController.openStream);
+router.get('/email', authenticate, notificationController.getEmailSetting);
+router.put('/email', authenticate, notificationController.updateEmailSetting);
+
 export default router;

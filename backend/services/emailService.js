@@ -1,97 +1,28 @@
 import nodemailer from 'nodemailer';
+import config from '../config.js';
 import UserModel from '../models/User.js';
 
-const SERVICE_MAIL = process.env.SERVICE_MAIL;
-const SERVICE_PW = process.env.SERVICE_PASSWORD;
-/**
- * UserModel에 이메일 전송 여부 저장하기
- */
-async function saveEmailStatus(emailStatus, userId) {
-  try {
-    const result = await UserModel.updateUserEmailStatus(emailStatus, userId);
-    return result;
-  } catch (error) {
-    console.error('db 저장 에러', error);
-    return { success: false };
-  }
-}
-
-async function selectEmailStatus(userId) {
-  try {
-    const result = await UserModel.selectUserEmailStatus(userId);
-    if (result.success && result.isEnable) {
-      return {
-        success: true,
-        userEmail: result.userEmail,
-        isEnable: result.isEnable,
-      };
-    } else if (!result.isEnable) {
-      return { success: result.success, isEnable: false };
-    } else {
-      return { success: result.success };
-    }
-  } catch (error) {
-    console.error('db 조회 에러', error);
-    return { success: false };
-  }
-}
-
-/**
- * nodemailer - transporter 사용하기
- */
-
-async function transporterService() {
-  try {
-    const transporter = nodemailer.createTransport({
+const transporter = config.mail.enabled
+  ? nodemailer.createTransport({
       service: 'gmail',
-      auth: {
-        user: SERVICE_MAIL, // 이메일 주소는 여전히 필요
-        pass: SERVICE_PW,
-      },
-    });
+      auth: { user: config.mail.user, pass: config.mail.password },
+    })
+  : null;
 
-    transporter.on('token', (token) => {
-      console.log(
-        'A new access token was generated for service account:',
-        token.accessToken
-      );
-      console.log('Expires:', new Date(token.expires));
-    });
-    return transporter;
-  } catch (error) {
-    console.error('nodemail 설정 오류: ', error);
-    throw new Error('메일 전송 시스템 에러');
-  }
+// 메일 알림을 켠 사용자에게만 분석 결과를 보낸다.
+async function sendAnalysisResult(userId, { repoName, succeeded }) {
+  if (!transporter) return;
+
+  const setting = await UserModel.findEmailSetting(userId);
+  if (!setting?.isEnabled || !setting.email) return;
+
+  const result = succeeded ? '완료되었습니다' : '실패했습니다';
+  await transporter.sendMail({
+    from: config.mail.user,
+    to: setting.email,
+    subject: `[AIssue] ${repoName} 저장소 분석이 ${result}`,
+    text: `요청하신 ${repoName} 저장소 분석이 ${result}.\n\n${config.frontendUrl}/dashboard`,
+  });
 }
 
-async function sendMail(userEmail, repoInfo, transporter) {
-  const mailOptions = {
-    from: SERVICE_MAIL,
-    to: userEmail,
-    subject: `AISSUE: 신청하신 레포지토리 ${repoInfo.repoName} 분석이 도착했습니다.`,
-    text: `이메일 알림 신청을 통해 분석 요청하신 레포지토리 ${
-      repoInfo.repoName
-    } 분석이 완료되었습니다. \n\n
-      레포지토리  ${repoInfo.repoName} 분석결과는 ${
-      repoInfo.result ? '성공' : '실패'
-    } 입니다.`,
-  };
-
-  try {
-    const result = await transporter.sendMail(mailOptions);
-    return result;
-  } catch (error) {
-    console.log(
-      'transport 전송 에러 발생, 메세지 전송 실패:',
-      JSON.stringify(error, Object.getOwnPropertyNames(error))
-    );
-    return false;
-  }
-}
-
-export default {
-  saveEmailStatus,
-  selectEmailStatus,
-  transporterService,
-  sendMail,
-};
+export default { sendAnalysisResult };
