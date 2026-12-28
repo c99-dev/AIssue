@@ -2,7 +2,7 @@
 import http from 'node:http';
 import jwt from 'jsonwebtoken';
 import mysql from 'mysql2/promise';
-import { createTables } from '../database/setup.js';
+import { setupDatabase } from '../database/setup.js';
 
 const JWT_SECRET = 'test-jwt-secret-test-jwt-secret-test';
 export const INTERNAL_TOKEN = 'test-internal-token';
@@ -34,7 +34,7 @@ async function createFakeServer() {
 
     const route = routes.get(`${req.method} ${path}`);
     const result = typeof route === 'function' ? await route(request) : route;
-    const { status = 200, body = result, headers = {} } = result?.status
+    const { status = 200, body = result, headers = {} } = Number.isInteger(result?.status)
       ? result
       : { status: result === undefined ? 404 : 200 };
     res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
@@ -94,7 +94,7 @@ export async function startEnvironment() {
   await admin.query(`DROP DATABASE IF EXISTS ${database}`);
   await admin.query(`CREATE DATABASE ${database} CHARACTER SET utf8mb4`);
   await admin.query(`USE ${database}`);
-  await createTables(admin);
+  await setupDatabase(admin);
 
   Object.assign(process.env, {
     JWT_SECRET,
@@ -125,7 +125,7 @@ export async function startEnvironment() {
   // config.js가 환경 변수를 읽으므로 설정한 뒤에 불러온다.
   const { default: app } = await import('../app.js');
   const { default: Database } = await import('../database/database.js');
-  const { default: NotificationService } = await import('../services/notificationService.js');
+  const { default: notificationService } = await import('../services/notificationService.js');
   const { server, url } = await listen(app);
 
   async function createUser(username = 'octocat', githubId = nextGithubId++) {
@@ -169,7 +169,7 @@ export async function startEnvironment() {
   }
 
   async function stop() {
-    NotificationService.closeAll();
+    notificationService.closeAll();
     server.closeAllConnections();
     server.close();
     github.close();
@@ -179,7 +179,7 @@ export async function startEnvironment() {
     await db.stop();
   }
 
-  return { url, github, flask, query: Database.query, createUser, call, reset, stop };
+  return { url, github, flask, admin, query: Database.query, createUser, call, reset, stop };
 }
 
 // 백그라운드 작업이 끝날 때까지 조건을 확인한다.

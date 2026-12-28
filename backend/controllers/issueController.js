@@ -1,6 +1,5 @@
-import IssueModel from '../models/Issue.js';
-import IssueAnalysisService from '../services/issueAnalysisService.js';
-import { notFound } from '../utils/errors.js';
+import issueAnalysisService from '../services/issueAnalysisService.js';
+import issueService from '../services/issueService.js';
 import {
   parseBoolean,
   parseId,
@@ -9,48 +8,64 @@ import {
   parseSearch,
 } from '../utils/validators.js';
 
+const parseIssueId = (req) => parseId(req.params.issueId, '이슈 ID');
+
+const parseIssuePath = (req) => ({
+  repoId: parseId(req.params.repoId, '저장소 ID'),
+  issueNumber: parseId(req.params.issueNumber, '이슈 번호'),
+});
+
 // 내 저장소들의 이슈 목록
 async function getMyIssues(req, res) {
-  const issues = await IssueModel.findByUser(req.user.userId, {
+  const issues = await issueService.getMyIssues(req.user.userId, {
     ...parsePaging(req.query),
     state: parseIssueState(req.query.state),
     search: parseSearch(req.query.search),
   });
-  res.json({ success: true, data: issues });
+  res.json({ data: issues });
 }
 
 async function getRecentIssues(req, res) {
-  const issues = await IssueModel.findRecent(req.user.userId, {
+  const issues = await issueService.getRecentIssues(req.user.userId, {
     ...parsePaging(req.query),
     search: parseSearch(req.query.search),
   });
-  res.json({ success: true, data: issues });
+  res.json({ data: issues });
 }
 
 async function saveRecentIssue(req, res) {
-  const issueId = parseId(req.params.issueId, '이슈 ID');
-  if (!(await IssueModel.saveRecent(req.user.userId, issueId))) {
-    throw notFound('이슈를 찾을 수 없습니다.', 'ISSUE_NOT_FOUND');
-  }
-  res.json({ success: true });
+  await issueService.saveRecent(req.user.userId, parseIssueId(req));
+  res.sendStatus(204);
 }
 
 async function updatePin(req, res) {
-  const issueId = parseId(req.params.issueId, '이슈 ID');
   const isPinned = parseBoolean(req.body?.isPinned, 'isPinned');
-  if (!(await IssueModel.updatePin(req.user.userId, issueId, isPinned))) {
-    throw notFound('이슈를 찾을 수 없습니다.', 'ISSUE_NOT_FOUND');
-  }
-  res.json({ success: true, isPinned });
+  await issueService.updatePin(req.user.userId, parseIssueId(req), isPinned);
+  res.sendStatus(204);
+}
+
+async function getRepositoryIssues(req, res) {
+  const issues = await issueService.getRepositoryIssues(
+    parseId(req.params.repoId, '저장소 ID'),
+    parseIssueState(req.query.state)
+  );
+  res.json({ data: issues });
+}
+
+async function getIssueDetails(req, res) {
+  const { repoId, issueNumber } = parseIssuePath(req);
+  const { githubAccessToken } = req.cookies;
+  res.json({
+    data: await issueService.getDetails(repoId, issueNumber, githubAccessToken),
+  });
 }
 
 async function analyzeIssue(req, res) {
-  const aiAnalysis = await IssueAnalysisService.analyze({
+  const analysis = await issueAnalysisService.analyze({
     userId: req.user.userId,
-    repoId: parseId(req.params.repoId, '저장소 ID'),
-    issueNumber: parseId(req.params.issueNumber, '이슈 번호'),
+    ...parseIssuePath(req),
   });
-  res.json({ success: true, data: aiAnalysis });
+  res.json({ data: analysis });
 }
 
 export default {
@@ -58,5 +73,7 @@ export default {
   getRecentIssues,
   saveRecentIssue,
   updatePin,
+  getRepositoryIssues,
+  getIssueDetails,
   analyzeIssue,
 };

@@ -1,5 +1,4 @@
--- AIssue 데이터베이스 구조. npm run db:setup이 실행하며 여러 번 실행해도 된다.
--- 이미 있는 테이블은 바꾸지 않으므로 구조를 바꿀 때는 ALTER 문을 따로 실행한다.
+-- 2026년 12월 28일에 배포한 첫 구조. 이미 있는 데이터베이스에서도 실행할 수 있게 없는 테이블만 만든다.
 
 CREATE TABLE IF NOT EXISTS `users` (
   `user_id` BIGINT NOT NULL AUTO_INCREMENT,

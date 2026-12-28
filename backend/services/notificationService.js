@@ -1,4 +1,4 @@
-import EmailService from './emailService.js';
+import emailService from './emailService.js';
 
 const KEEP_ALIVE_MS = 15_000;
 
@@ -50,7 +50,7 @@ async function notifyAnalysisResult(userIds, { repoId, repoName, succeeded }) {
 
   const results = await Promise.allSettled(
     userIds.map((userId) =>
-      EmailService.sendAnalysisResult(userId, { repoName, succeeded })
+      emailService.sendAnalysisResult(userId, { repoName, succeeded })
     )
   );
   for (const { reason } of results.filter((item) => item.status === 'rejected')) {

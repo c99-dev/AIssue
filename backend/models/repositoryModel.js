@@ -3,7 +3,7 @@ import Database from '../database/database.js';
 // 서버가 함께 꺼져 끝나지 않은 분석은 이 시간이 지나면 다시 시작할 수 있다.
 const STALE_ANALYSIS_HOURS = 2;
 
-function toRepository(row) {
+export function toRepository(row) {
   if (!row) return null;
   return {
     repoId: row.repo_id,
@@ -17,7 +17,7 @@ function toRepository(row) {
     licenseSpdxId: row.license_spdx_id,
     licenseFilename: row.license_filename,
     readmeFilename: row.readme_filename,
-    readmeSummaryGpt: row.readme_summary_gpt,
+    readmeSummary: row.readme_summary,
     star: row.star,
     fork: row.fork,
     prTotalCount: row.pr_total_count,
@@ -90,13 +90,24 @@ async function upsert(info) {
   return insertId;
 }
 
-// 열 이름은 코드에서만 정하고 값은 모두 바인딩한다.
+// 열 이름은 이 파일에서만 정하고 값은 모두 바인딩한다.
 async function update(repoId, columns) {
   await Database.query('UPDATE repositories SET ? WHERE repo_id = ?', [
     columns,
     repoId,
   ]);
 }
+
+const updateOpenCounts = (repoId, { issues, pullRequests }) =>
+  update(repoId, { issue_total_count: issues, pr_total_count: pullRequests });
+
+const updateDocumentPaths = (repoId, { readme, license }) =>
+  update(repoId, { readme_filename: readme, license_filename: license });
+
+const updateReadmeSummary = (repoId, summary) =>
+  update(repoId, { readme_summary: summary });
+
+const updateDescription = (repoId, description) => update(repoId, { description });
 
 // 분석 중이 아닐 때만 시작한다. 동시에 요청하면 한쪽만 true를 받는다.
 async function startAnalysis(repoId, userId) {
@@ -132,99 +143,6 @@ async function finishAnalysis(repoId, { status, errorCode, errorMessage, commitS
   return affectedRows > 0;
 }
 
-async function track(userId, repoId) {
-  await Database.query(
-    `INSERT INTO user_tracked_repositories (user_id, repo_id) VALUES (?, ?)
-     ON DUPLICATE KEY UPDATE tracked_at = NOW()`,
-    [userId, repoId]
-  );
-}
-
-async function untrack(userId, repoId) {
-  const { affectedRows } = await Database.query(
-    'DELETE FROM user_tracked_repositories WHERE user_id = ? AND repo_id = ?',
-    [userId, repoId]
-  );
-  return affectedRows > 0;
-}
-
-async function findTracking(userId, repoId) {
-  const [row] = await Database.query(
-    'SELECT is_favorite FROM user_tracked_repositories WHERE user_id = ? AND repo_id = ?',
-    [userId, repoId]
-  );
-  return { isTracked: Boolean(row), isFavorite: Boolean(row?.is_favorite) };
-}
-
-async function updateFavorite(userId, repoId, isFavorite) {
-  const { affectedRows } = await Database.query(
-    'UPDATE user_tracked_repositories SET is_favorite = ? WHERE user_id = ? AND repo_id = ?',
-    [isFavorite, userId, repoId]
-  );
-  return affectedRows > 0;
-}
-
-async function updateLastViewed(userId, repoId) {
-  await Database.query(
-    'UPDATE user_tracked_repositories SET last_viewed_at = NOW() WHERE user_id = ? AND repo_id = ?',
-    [userId, repoId]
-  );
-}
-
-// 사용할 수 있는 저장소 목록. 다시 분석하는 동안에도 이전 결과가 있으면 보여 준다.
-async function findTracked(userId) {
-  const rows = await Database.query(
-    `SELECT r.*, t.is_favorite, l.language_name, l.percentage
-     FROM user_tracked_repositories t
-     JOIN repositories r ON r.repo_id = t.repo_id
-     LEFT JOIN (
-       SELECT repo_id, language_name, percentage,
-         ROW_NUMBER() OVER (PARTITION BY repo_id ORDER BY percentage DESC, language_name) AS position
-       FROM repository_languages
-     ) l ON l.repo_id = r.repo_id AND l.position = 1
-     WHERE t.user_id = ? AND r.last_analyzed_at IS NOT NULL
-     ORDER BY t.tracked_at DESC`,
-    [userId]
-  );
-  return rows.map((row) => ({
-    ...toRepository(row),
-    isFavorite: Boolean(row.is_favorite),
-    primaryLanguage: row.language_name,
-    primaryLanguagePercentage: row.percentage && Number(row.percentage),
-  }));
-}
-
-// 진행 중인 분석과, 이유를 확인할 수 있게 하루 안에 실패한 분석
-async function findInProgress(userId) {
-  const rows = await Database.query(
-    `SELECT r.*
-     FROM user_tracked_repositories t
-     JOIN repositories r ON r.repo_id = t.repo_id
-     WHERE t.user_id = ?
-       AND (r.analysis_status = 'analyzing'
-            OR (r.analysis_status = 'failed'
-                AND r.analysis_completed_at > NOW() - INTERVAL 1 DAY))
-     ORDER BY r.analysis_started_at DESC`,
-    [userId]
-  );
-  return rows.map(toRepository);
-}
-
-// 분석이 끝난 뒤 사용자가 아직 열어 보지 않은 저장소
-async function findNewlyAnalyzed(userId, limit) {
-  const rows = await Database.query(
-    `SELECT r.*
-     FROM user_tracked_repositories t
-     JOIN repositories r ON r.repo_id = t.repo_id
-     WHERE t.user_id = ? AND r.analysis_status = 'completed'
-       AND (t.last_viewed_at IS NULL OR t.last_viewed_at < r.last_analyzed_at)
-     ORDER BY r.last_analyzed_at DESC
-     LIMIT ?`,
-    [userId, limit]
-  );
-  return rows.map(toRepository);
-}
-
 async function findLanguages(repoId) {
   const rows = await Database.query(
     `SELECT language_name, percentage, bytes_count
@@ -255,17 +173,12 @@ export default {
   findByGithubId,
   findByFullName,
   upsert,
-  update,
+  updateOpenCounts,
+  updateDocumentPaths,
+  updateReadmeSummary,
+  updateDescription,
   startAnalysis,
   finishAnalysis,
-  track,
-  untrack,
-  findTracking,
-  updateFavorite,
-  updateLastViewed,
-  findTracked,
-  findInProgress,
-  findNewlyAnalyzed,
   findLanguages,
   replaceLanguages,
 };

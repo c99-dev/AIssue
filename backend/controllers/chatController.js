@@ -1,32 +1,26 @@
-import ChatBotModel from '../models/ChatBot.js';
-import ChatService from '../services/chatService.js';
+import chatService from '../services/chatService.js';
 import { parseId, parseText } from '../utils/validators.js';
 
 const MAX_QUESTION_LENGTH = 1000;
 
+const parseRepoId = (req) => parseId(req.params.repoId, '저장소 ID');
+
 async function getMessages(req, res) {
-  const messages = await ChatBotModel.findMessages(
-    req.user.userId,
-    parseId(req.query.repoId, '저장소 ID')
-  );
-  res.json({ success: true, messages });
+  res.json({ data: await chatService.getMessages(req.user.userId, parseRepoId(req)) });
 }
 
-async function askQuestion(req, res) {
-  const result = await ChatService.ask({
+async function ask(req, res) {
+  const answer = await chatService.ask({
     userId: req.user.userId,
-    repoId: parseId(req.body?.repoId, '저장소 ID'),
-    content: parseText(req.body?.content, '질문', MAX_QUESTION_LENGTH),
+    repoId: parseRepoId(req),
+    question: parseText(req.body?.question, '질문', MAX_QUESTION_LENGTH),
   });
-  res.json({ success: true, ...result });
+  res.json({ data: answer });
 }
 
-async function deleteConversation(req, res) {
-  await ChatBotModel.deleteConversation(
-    req.user.userId,
-    parseId(req.query.repoId, '저장소 ID')
-  );
-  res.json({ success: true });
+async function reset(req, res) {
+  await chatService.reset(req.user.userId, parseRepoId(req));
+  res.sendStatus(204);
 }
 
-export default { getMessages, askQuestion, deleteConversation };
+export default { getMessages, ask, reset };

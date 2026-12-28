@@ -8,7 +8,6 @@ function limitPerMinute(limit) {
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     message: {
-      success: false,
       message: '요청이 너무 많습니다. 잠시 후 다시 시도해주세요.',
       errorType: 'TOO_MANY_REQUESTS',
     },

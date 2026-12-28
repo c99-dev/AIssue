@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
 import config from '../config.js';
-import UserModel from '../models/User.js';
+import userModel from '../models/userModel.js';
 
 const transporter = config.mail.enabled
   ? nodemailer.createTransport({
@@ -13,7 +13,7 @@ const transporter = config.mail.enabled
 async function sendAnalysisResult(userId, { repoName, succeeded }) {
   if (!transporter) return;
 
-  const setting = await UserModel.findEmailSetting(userId);
+  const setting = await userModel.findEmailSetting(userId);
   if (!setting?.isEnabled || !setting.email) return;
 
   const result = succeeded ? '완료되었습니다' : '실패했습니다';

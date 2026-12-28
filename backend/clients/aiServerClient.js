@@ -60,21 +60,32 @@ function toError(status, data) {
   );
 }
 
+const repositoryPath = (fullName, action) => `/repositories/${fullName}/${action}`;
+
+// 분석 서버는 이름을 snake_case로 쓴다. 안쪽 객체까지 화면과 같은 camelCase로 바꾼다.
+function toCamelCase(value) {
+  if (Array.isArray(value)) return value.map(toCamelCase);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase()),
+      toCamelCase(item),
+    ])
+  );
+}
+
 // maxSourceMb를 주면 분석할 코드가 그보다 큰 저장소를 거부한다.
-async function requestIndexing(repoUrl, { userId, maxSourceMb }) {
-  const { data } = await request('POST', '/repository/index', {
-    repo_url: repoUrl,
+async function requestIndexing(fullName, { userId, maxSourceMb }) {
+  await request('POST', repositoryPath(fullName, 'index'), {
     user_id: userId,
     max_source_mb: maxSourceMb,
   });
-  return data;
 }
 
 // 분석한 적이 없는 저장소면 null
-async function getIndexingStatus(fullName) {
+async function getIndexingJob(fullName) {
   try {
-    const { data } = await request('GET', `/repository/status/${fullName}`);
-    return data;
+    return toCamelCase(await request('GET', repositoryPath(fullName, 'status')));
   } catch (error) {
     if (error.errorType === 'ANALYSIS_REQUIRED') return null;
     throw error;
@@ -83,48 +94,52 @@ async function getIndexingStatus(fullName) {
 
 // 분석한 README를 요약한다. README가 없으면 null
 async function summarizeReadme(fullName) {
-  const { data } = await request(
+  const { summary } = await request(
     'POST',
-    '/repository/summarize-readme',
-    { repo_name: fullName },
+    repositoryPath(fullName, 'readme-summary'),
+    undefined,
     DESCRIPTION_TIMEOUT_MS
   );
-  return data.summary;
+  return summary;
 }
 
 async function translate(text) {
-  const { data } = await request(
+  const translated = await request(
     'POST',
-    '/repository/translate',
+    '/translations',
     { text: text.slice(0, 1000) },
     DESCRIPTION_TIMEOUT_MS
   );
-  return data.translated_text;
+  return translated.text;
 }
 
-async function analyzeIssue({ repoUrl, title, body }) {
-  return request(
-    'POST',
-    '/issue/analyze-issue',
-    { repoUrl, title, body: body ?? '' },
-    GENERATION_TIMEOUT_MS
+async function analyzeIssue(fullName, { title, body }) {
+  return toCamelCase(
+    await request(
+      'POST',
+      repositoryPath(fullName, 'issue-analysis'),
+      { title, body: body ?? '' },
+      GENERATION_TIMEOUT_MS
+    )
   );
 }
 
-async function askRepository(fullName, messages) {
-  return request(
-    'POST',
-    '/chatbot/ask-repository',
-    { repo_name: fullName, messages },
-    GENERATION_TIMEOUT_MS
+async function chat(fullName, messages) {
+  return toCamelCase(
+    await request(
+      'POST',
+      repositoryPath(fullName, 'chat'),
+      { messages },
+      GENERATION_TIMEOUT_MS
+    )
   );
 }
 
 export default {
   requestIndexing,
-  getIndexingStatus,
+  getIndexingJob,
   summarizeReadme,
   translate,
   analyzeIssue,
-  askRepository,
+  chat,
 };

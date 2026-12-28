@@ -1,6 +1,6 @@
 import express from 'express';
 import notificationController from '../controllers/notificationController.js';
-import { authenticate, authenticateByCookie } from '../middlewares/authMiddleware.js';
+import { authenticate, authenticateByCookie } from '../middlewares/authenticate.js';
 
 const router = express.Router();
 

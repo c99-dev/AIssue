@@ -1,12 +1,15 @@
 import Database from '../database/database.js';
 
+// DB에 저장하는 이름과 API에서 쓰는 이름
+const ROLES = { User: 'user', Agent: 'assistant' };
+
 function toMessage(row) {
   return {
     messageId: row.message_id,
-    senderType: row.sender_type,
+    role: ROLES[row.sender_type],
     content: row.content,
     sources: row.sources_json ?? [],
-    timestamp: row.timestamp,
+    createdAt: row.timestamp,
   };
 }
 
@@ -25,7 +28,7 @@ async function findMessages(userId, repoId, limit = 200) {
 }
 
 // 질문과 답변을 함께 저장한다. 대화는 사용자와 저장소마다 하나다.
-async function saveExchange(userId, repoId, { content, answer, sources }) {
+async function saveExchange(userId, repoId, { question, answer, sources }) {
   await Database.transaction(async (query) => {
     // 대화가 이미 있으면 LAST_INSERT_ID로 기존 번호를 돌려받는다.
     const { insertId } = await query(
@@ -38,7 +41,7 @@ async function saveExchange(userId, repoId, { content, answer, sources }) {
        VALUES ?`,
       [
         [
-          [insertId, 'User', content, null],
+          [insertId, 'User', question, null],
           [insertId, 'Agent', answer, JSON.stringify(sources)],
         ],
       ]

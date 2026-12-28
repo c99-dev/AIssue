@@ -5,8 +5,13 @@ const EXCERPT_LENGTH = 300;
 // 목록에서는 본문 전체를 보내지 않고 앞부분만 보낸다.
 const LIST_COLUMNS = `
   i.issue_id, i.repo_id, i.github_issue_number, i.title, LEFT(i.body, ${EXCERPT_LENGTH}) AS body,
-  i.author, i.state, i.labels_json, i.html_url, i.analyzed_at, i.analyzed_commit_sha,
-  i.created_at_github, i.updated_at_github, r.full_name`;
+  i.author, i.state, i.labels_json, i.html_url, i.created_at_github, i.updated_at_github,
+  r.full_name, a.analyzed_at`;
+
+const FROM_ISSUES = `
+  FROM issues i
+  JOIN repositories r ON r.repo_id = i.repo_id
+  LEFT JOIN issue_analyses a ON a.issue_id = i.issue_id`;
 
 function toIssue(row) {
   return {
@@ -22,7 +27,6 @@ function toIssue(row) {
     labels: row.labels_json ?? [],
     htmlUrl: row.html_url,
     analyzedAt: row.analyzed_at,
-    analyzedCommitSha: row.analyzed_commit_sha,
     createdAtGithub: row.created_at_github,
     updatedAtGithub: row.updated_at_github,
     ...(row.viewed_at && { viewedAt: row.viewed_at }),
@@ -46,8 +50,7 @@ function searchFilter(search) {
 
 async function findByRepository(repoId, state) {
   const rows = await Database.query(
-    `SELECT ${LIST_COLUMNS}
-     FROM issues i JOIN repositories r ON r.repo_id = i.repo_id
+    `SELECT ${LIST_COLUMNS} ${FROM_ISSUES}
      WHERE i.repo_id = ? ${state ? 'AND i.state = ?' : ''}
      ORDER BY i.created_at_github DESC`,
     state ? [repoId, state] : [repoId]
@@ -60,9 +63,8 @@ async function findByUser(userId, { state, search, limit, offset }) {
   const filter = searchFilter(search);
   const rows = await Database.query(
     `SELECT ${LIST_COLUMNS}, p.issue_id IS NOT NULL AS is_pinned
-     FROM user_tracked_repositories t
-     JOIN repositories r ON r.repo_id = t.repo_id
-     JOIN issues i ON i.repo_id = r.repo_id
+     ${FROM_ISSUES}
+     JOIN user_tracked_repositories t ON t.repo_id = r.repo_id
      ${PIN_JOIN}
      WHERE t.user_id = ? AND r.last_analyzed_at IS NOT NULL
        ${state ? 'AND i.state = ?' : ''}${filter.sql}
@@ -77,9 +79,8 @@ async function findRecent(userId, { search, limit, offset }) {
   const filter = searchFilter(search);
   const rows = await Database.query(
     `SELECT ${LIST_COLUMNS}, v.viewed_at, p.issue_id IS NOT NULL AS is_pinned
-     FROM user_recent_issues v
-     JOIN issues i ON i.issue_id = v.issue_id
-     JOIN repositories r ON r.repo_id = i.repo_id
+     ${FROM_ISSUES}
+     JOIN user_recent_issues v ON v.issue_id = i.issue_id
      ${PIN_JOIN}
      WHERE v.user_id = ?${filter.sql}
      ORDER BY is_pinned DESC, v.viewed_at DESC, i.issue_id DESC
@@ -117,17 +118,11 @@ async function updatePin(userId, issueId, isPinned) {
 
 async function findByNumber(repoId, issueNumber) {
   const [row] = await Database.query(
-    `SELECT i.*, r.full_name
-     FROM issues i JOIN repositories r ON r.repo_id = i.repo_id
+    `SELECT i.*, r.full_name, a.analyzed_at ${FROM_ISSUES}
      WHERE i.repo_id = ? AND i.github_issue_number = ?`,
     [repoId, issueNumber]
   );
-  if (!row) return null;
-  return {
-    ...toIssue(row),
-    summary: row.summary_gpt,
-    suggestion: row.solution_suggestion_gpt,
-  };
+  return row ? toIssue(row) : null;
 }
 
 // 열린 이슈를 저장한다. 전체를 받았으면 목록에 없는 이슈는 닫힌 것으로 바꾼다.
@@ -152,90 +147,20 @@ async function syncOpenIssues(repoId, issues, isComplete) {
       [
         issues.map((issue) => [
           repoId,
-          issue.id,
-          issue.number,
+          issue.githubIssueId,
+          issue.githubIssueNumber,
           issue.title,
-          issue.body ?? '',
-          issue.user?.login ?? null,
+          issue.body,
+          issue.author,
           issue.state,
-          JSON.stringify(
-            issue.labels.map(({ name, color }) => ({ name, color: `#${color}` }))
-          ),
-          issue.html_url,
-          new Date(issue.created_at),
-          new Date(issue.updated_at),
+          JSON.stringify(issue.labels),
+          issue.htmlUrl,
+          issue.createdAt,
+          issue.updatedAt,
         ]),
       ]
     );
   });
-}
-
-// 요약과 관련 코드를 함께 저장한다. 도중에 실패하면 분석하지 않은 상태로 남는다.
-async function saveAnalysis(issueId, result) {
-  const files = result.relatedFiles.map((file) => [
-    issueId, 'file', file.path, file.githubUrl, null, null, null, null,
-  ]);
-  const snippets = result.codeSnippets.map((snippet) => [
-    issueId,
-    'snippet',
-    snippet.file,
-    snippet.githubUrl,
-    snippet.startLine,
-    snippet.endLine,
-    snippet.code,
-    snippet.explanation,
-  ]);
-
-  await Database.transaction(async (query) => {
-    await query('DELETE FROM recommended_code_snippets WHERE issue_id = ?', [issueId]);
-    if (files.length + snippets.length > 0) {
-      await query(
-        `INSERT INTO recommended_code_snippets
-           (issue_id, type, file_path, github_url, start_line, end_line, code_snippet,
-            explanation_gpt)
-         VALUES ?`,
-        [[...files, ...snippets]]
-      );
-    }
-    await query(
-      `UPDATE issues
-       SET summary_gpt = ?, solution_suggestion_gpt = ?, analyzed_commit_sha = ?, analyzed_at = NOW()
-       WHERE issue_id = ?`,
-      [result.summary, result.solutionSuggestion, result.commitSha, issueId]
-    );
-  });
-}
-
-// 저장된 분석 결과. 아직 분석하지 않았으면 null
-async function findAnalysis(issue) {
-  if (!issue.analyzedAt) return null;
-  // 분석 서버가 정한 순서를 저장한 번호로 유지한다.
-  const rows = await Database.query(
-    'SELECT * FROM recommended_code_snippets WHERE issue_id = ? ORDER BY recommendation_id',
-    [issue.issueId]
-  );
-  return {
-    summary: issue.summary,
-    suggestion: issue.suggestion,
-    commitSha: issue.analyzedCommitSha,
-    analyzedAt: issue.analyzedAt,
-    relatedFiles: rows
-      .filter((row) => row.type === 'file')
-      .map((row) => ({
-        path: row.file_path,
-        githubUrl: row.github_url,
-      })),
-    codeSnippets: rows
-      .filter((row) => row.type === 'snippet')
-      .map((row) => ({
-        file: row.file_path,
-        githubUrl: row.github_url,
-        startLine: row.start_line,
-        endLine: row.end_line,
-        code: row.code_snippet,
-        explanation: row.explanation_gpt,
-      })),
-  };
 }
 
 export default {
@@ -246,6 +171,4 @@ export default {
   updatePin,
   findByNumber,
   syncOpenIssues,
-  saveAnalysis,
-  findAnalysis,
 };

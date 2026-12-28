@@ -1,19 +1,11 @@
-import RepositoryAnalysisService from '../services/repositoryAnalysisService.js';
+import repositoryAnalysisService from '../services/repositoryAnalysisService.js';
 import { badRequest } from '../utils/errors.js';
 
-// Flask 분석 서버가 인덱싱을 마치고 부르는 콜백
-async function handleAnalysisComplete(req, res) {
-  const {
-    repo_name: fullName,
-    status,
-    commit_sha: commitSha,
-    error_code: errorCode,
-    error_message: errorMessage,
-    user_ids: userIds,
-  } = req.body ?? {};
-
+// 분석 서버가 인덱싱을 마치고 부르는 콜백
+async function finishAnalysis(req, res) {
+  const { repository, status, user_ids: userIds } = req.body ?? {};
   if (
-    typeof fullName !== 'string' ||
+    typeof repository !== 'string' ||
     !['completed', 'failed'].includes(status) ||
     !Array.isArray(userIds) ||
     !userIds.every(Number.isSafeInteger)
@@ -21,14 +13,14 @@ async function handleAnalysisComplete(req, res) {
     throw badRequest('분석 결과 형식이 올바르지 않습니다.');
   }
 
-  const applied = await RepositoryAnalysisService.handleCallback(fullName, {
+  const isApplied = await repositoryAnalysisService.finish(repository, {
     status,
-    commitSha,
-    errorCode,
-    errorMessage,
+    commitSha: req.body.commit_sha,
+    errorCode: req.body.error_code,
+    errorMessage: req.body.error_message,
     userIds,
   });
-  res.json({ success: true, applied });
+  res.json({ data: { isApplied } });
 }
 
-export default { handleAnalysisComplete };
+export default { finishAnalysis };

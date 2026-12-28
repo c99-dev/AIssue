@@ -1,8 +1,8 @@
 import { expressjwt } from 'express-jwt';
 import config from '../config.js';
-import AuthService from '../services/authService.js';
+import authService from '../services/authService.js';
 import { AppError } from '../utils/errors.js';
-import { isSameToken } from '../utils/tokenUtils.js';
+import { isSameToken } from '../utils/tokens.js';
 
 // Authorization 헤더의 access token을 검증해 req.user에 넣는다.
 // 주소에 넣은 토큰은 접근 로그와 방문 기록에 남으므로 받지 않는다.
@@ -14,7 +14,7 @@ export const authenticate = expressjwt({
 
 // EventSource는 헤더를 보낼 수 없어 알림 연결은 로그인 쿠키로 확인한다.
 export async function authenticateByCookie(req, res, next) {
-  req.user = await AuthService.findSessionUser(req.cookies.refreshToken);
+  req.user = await authService.findSessionUser(req.cookies.refreshToken);
   next();
 }
 

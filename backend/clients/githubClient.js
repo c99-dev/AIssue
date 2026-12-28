@@ -155,6 +155,22 @@ async function getLicensePath(fullName, accessToken) {
   return data?.path ?? null;
 }
 
+function toIssue(data) {
+  return {
+    githubIssueId: data.id,
+    githubIssueNumber: data.number,
+    title: data.title,
+    body: data.body ?? '',
+    // 탈퇴한 사용자의 이슈에는 작성자가 없다.
+    author: data.user?.login ?? null,
+    state: data.state,
+    labels: data.labels.map(({ name, color }) => ({ name, color: `#${color}` })),
+    htmlUrl: data.html_url,
+    createdAt: new Date(data.created_at),
+    updatedAt: new Date(data.updated_at),
+  };
+}
+
 // 열린 이슈를 최신순으로 가져온다. isComplete가 true면 빠진 이슈가 없다.
 async function getOpenIssues(fullName, accessToken) {
   const issues = [];
@@ -164,7 +180,7 @@ async function getOpenIssues(fullName, accessToken) {
       accessToken
     );
     // 이슈 API는 PR도 함께 돌려준다.
-    issues.push(...items.filter((item) => !item.pull_request));
+    issues.push(...items.filter((item) => !item.pull_request).map(toIssue));
     if (items.length < ISSUES_PER_PAGE) return { issues, isComplete: true };
   }
   return { issues, isComplete: false };
@@ -177,8 +193,7 @@ async function getIssueComments(fullName, issueNumber, accessToken) {
   );
   return comments.map((comment) => ({
     commentId: comment.id,
-    user: comment.user?.login ?? null,
-    avatarUrl: comment.user?.avatar_url ?? null,
+    author: comment.user?.login ?? null,
     body: comment.body ?? '',
     createdAt: comment.created_at,
   }));
@@ -204,6 +219,15 @@ async function revoke(target, accessToken) {
   }
 }
 
+// 이미 우리 쪽 처리를 끝낸 뒤에 부른다. 실패는 기록만 한다.
+async function tryRevoke(target, accessToken) {
+  try {
+    await revoke(target, accessToken);
+  } catch (error) {
+    console.warn('GitHub 토큰 취소 실패:', error.message);
+  }
+}
+
 export default {
   getAccessToken,
   getUser,
@@ -214,6 +238,6 @@ export default {
   getLicensePath,
   getOpenIssues,
   getIssueComments,
-  revokeToken: (accessToken) => revoke('token', accessToken),
-  revokeGrant: (accessToken) => revoke('grant', accessToken),
+  revoke,
+  tryRevoke,
 };

@@ -1,9 +1,10 @@
 import jwt from 'jsonwebtoken';
+import githubClient from '../clients/githubClient.js';
 import config from '../config.js';
-import UserModel from '../models/User.js';
+import userModel from '../models/userModel.js';
 import { AppError, badRequest } from '../utils/errors.js';
-import { generateToken, hashToken, isSameToken } from '../utils/tokenUtils.js';
-import GithubApiService from './githubApiService.js';
+import { generateToken, hashToken, isSameToken } from '../utils/tokens.js';
+import { withRole } from './userService.js';
 
 const ACCESS_TOKEN_TTL = '15m';
 export const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -41,13 +42,13 @@ async function login({ code, state, expectedState }) {
     throw badRequest('GitHub 인증 코드가 필요합니다.', 'OAUTH_FAILED');
   }
 
-  const githubAccessToken = await GithubApiService.getAccessToken(code);
-  const profile = await GithubApiService.getUser(githubAccessToken);
+  const githubAccessToken = await githubClient.getAccessToken(code);
+  const profile = await githubClient.getUser(githubAccessToken);
   const email = config.mail.enabled
-    ? await GithubApiService.getPrimaryEmail(githubAccessToken)
+    ? await githubClient.getPrimaryEmail(githubAccessToken)
     : profile.email;
 
-  const user = await UserModel.upsertGithubUser({
+  const user = await userModel.upsertGithubUser({
     githubId: profile.id,
     username: profile.login,
     email: email || null,
@@ -55,7 +56,7 @@ async function login({ code, state, expectedState }) {
   });
 
   const refreshToken = generateToken();
-  await UserModel.saveRefreshToken(
+  await userModel.saveRefreshToken(
     user.userId,
     hashToken(refreshToken),
     new Date(Date.now() + SESSION_TTL_MS)
@@ -64,7 +65,8 @@ async function login({ code, state, expectedState }) {
 }
 
 // 화면에 줄 access token과 사용자 정보. isOwner는 표시에만 쓰고 권한은 서버가 다시 확인한다.
-function createSession({ userId, username, avatarUrl, isOwner }) {
+function createSession(user) {
+  const { userId, username, avatarUrl, isOwner } = withRole(user);
   return {
     accessToken: jwt.sign({ userId }, config.jwtSecret, {
       expiresIn: ACCESS_TOKEN_TTL,
@@ -76,7 +78,7 @@ function createSession({ userId, username, avatarUrl, isOwner }) {
 // 로그인 쿠키의 주인을 찾는다.
 async function findSessionUser(refreshToken) {
   const user = refreshToken
-    ? await UserModel.findByRefreshToken(hashToken(refreshToken))
+    ? await userModel.findByRefreshToken(hashToken(refreshToken))
     : null;
   if (!user) {
     throw new AppError(
@@ -94,33 +96,15 @@ async function refresh(refreshToken) {
 
 async function logout({ refreshToken, githubAccessToken }) {
   if (refreshToken) {
-    await UserModel.clearRefreshToken(hashToken(refreshToken));
+    await userModel.clearRefreshToken(hashToken(refreshToken));
   }
-  if (githubAccessToken) {
-    await ignoreGithubFailure(GithubApiService.revokeToken(githubAccessToken));
-  }
+  if (githubAccessToken) await githubClient.tryRevoke('token', githubAccessToken);
 }
 
 async function unlink({ refreshToken, githubAccessToken }) {
-  await GithubApiService.revokeGrant(githubAccessToken);
+  await githubClient.revoke('grant', githubAccessToken);
   if (refreshToken) {
-    await UserModel.clearRefreshToken(hashToken(refreshToken));
-  }
-}
-
-async function deleteAccount({ userId, githubAccessToken }) {
-  await UserModel.deleteUser(userId);
-  if (githubAccessToken) {
-    await ignoreGithubFailure(GithubApiService.revokeGrant(githubAccessToken));
-  }
-}
-
-// 우리 쪽 로그아웃은 이미 끝났으므로 GitHub 취소 실패는 기록만 한다.
-async function ignoreGithubFailure(request) {
-  try {
-    await request;
-  } catch (error) {
-    console.warn('GitHub 토큰 취소 실패:', error.message);
+    await userModel.clearRefreshToken(hashToken(refreshToken));
   }
 }
 
@@ -131,5 +115,4 @@ export default {
   refresh,
   logout,
   unlink,
-  deleteAccount,
 };

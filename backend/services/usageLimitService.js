@@ -1,7 +1,7 @@
 import config from '../config.js';
-import UsageModel from '../models/Usage.js';
-import UserModel from '../models/User.js';
+import usageCountModel from '../models/usageCountModel.js';
 import { AppError } from '../utils/errors.js';
+import userService from './userService.js';
 
 const LABELS = {
   repository_analysis: '저장소 분석',
@@ -28,19 +28,19 @@ function assertWithinLimits(kind, usage) {
 // AI를 부르기 전에 사용량을 먼저 올린다. 나중에 올리면 동시에 보낸 요청이 한도를 넘는다.
 async function reserve(user, kind) {
   if (user.isOwner) return;
-  await UsageModel.increase(user.githubId, kind, (usage) =>
+  await usageCountModel.increase(user.githubId, kind, (usage) =>
     assertWithinLimits(kind, usage)
   );
 }
 
 async function release(user, kind, usedAt = new Date()) {
   if (user.isOwner) return;
-  await UsageModel.decrease(user.githubId, kind, usedAt);
+  await usageCountModel.decrease(user.githubId, kind, usedAt);
 }
 
 // 작업이 실패하면 사용량을 돌려준다.
 async function consume(userId, kind, work) {
-  const user = await UserModel.getById(userId);
+  const user = await userService.getUser(userId);
   await reserve(user, kind);
   try {
     return await work();
@@ -52,7 +52,7 @@ async function consume(userId, kind, work) {
 
 // 종류마다 쓴 횟수와 평생 한도. 한도가 null이면 제한이 없다.
 async function getSummary(user) {
-  const used = await UsageModel.findLifetime(user.githubId);
+  const used = await usageCountModel.findLifetime(user.githubId);
   return Object.entries(config.limits).map(([kind, { lifetime }]) => ({
     kind,
     used: used[kind] ?? 0,
