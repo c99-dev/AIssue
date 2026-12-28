@@ -1,0 +1,637 @@
+{
+  "measured_at": "2026-12-29",
+  "llm_model": "gemini-3.5-flash-lite",
+  "thinking_level": "low",
+  "embedding_model": "gemini-embedding-2",
+  "summary": {
+    "search": {
+      "cases": 24,
+      "first_file_correct": 22,
+      "file_found": 23,
+      "changed_line_shown": 20,
+      "shown_lines": 270
+    },
+    "single": {
+      "cases": 24,
+      "first_file_correct": 22,
+      "file_found": 23,
+      "changed_line_shown": 18,
+      "shown_lines": 13,
+      "steps": 1,
+      "cost_usd": 0.00285,
+      "seconds": 2.1
+    },
+    "explore": {
+      "cases": 24,
+      "first_file_correct": 22,
+      "file_found": 23,
+      "changed_line_shown": 22,
+      "shown_lines": 14,
+      "steps": 2.4,
+      "cost_usd": 0.00454,
+      "seconds": 3.4
+    }
+  },
+  "results": {
+    "pallets/click#2110": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 194
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": false,
+        "shown_lines": 10,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002773,
+        "seconds": 2.0
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 17,
+        "steps": 5,
+        "calls": 7,
+        "cost_usd": 0.007783,
+        "seconds": 5.4
+      }
+    },
+    "pallets/click#3822": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 259
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 5,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.003056,
+        "seconds": 2.3
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 67,
+        "steps": 3,
+        "calls": 4,
+        "cost_usd": 0.005026,
+        "seconds": 3.6
+      }
+    },
+    "pallets/click#3802": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 226
+      },
+      "single": {
+        "file_rank": 2,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002761,
+        "seconds": 2.1
+      },
+      "explore": {
+        "file_rank": 2,
+        "shows_changed_line": true,
+        "shown_lines": 15,
+        "steps": 2,
+        "calls": 3,
+        "cost_usd": 0.004244,
+        "seconds": 3.4
+      }
+    },
+    "pallets/click#2869": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 249
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": false,
+        "shown_lines": 19,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.003056,
+        "seconds": 2.1
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 10,
+        "steps": 4,
+        "calls": 5,
+        "cost_usd": 0.007265,
+        "seconds": 4.9
+      }
+    },
+    "encode/httpx#3411": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 198
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 6,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002374,
+        "seconds": 2.0
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 5,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002437,
+        "seconds": 2.1
+      }
+    },
+    "encode/httpx#3140": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": false,
+        "shown_lines": 228
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": false,
+        "shown_lines": 21,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002435,
+        "seconds": 1.7
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 12,
+        "steps": 3,
+        "calls": 4,
+        "cost_usd": 0.004947,
+        "seconds": 4.3
+      }
+    },
+    "encode/httpx#2810": {
+      "search": {
+        "file_rank": null,
+        "shows_changed_line": false,
+        "shown_lines": 293
+      },
+      "single": {
+        "file_rank": null,
+        "shows_changed_line": false,
+        "shown_lines": 16,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002808,
+        "seconds": 1.6
+      },
+      "explore": {
+        "file_rank": null,
+        "shows_changed_line": false,
+        "shown_lines": 16,
+        "steps": 5,
+        "calls": 8,
+        "cost_usd": 0.008034,
+        "seconds": 5.9
+      }
+    },
+    "encode/httpx#2883": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 266
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 6,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.00292,
+        "seconds": 2.1
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 6,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002815,
+        "seconds": 2.5
+      }
+    },
+    "psf/requests#7434": {
+      "search": {
+        "file_rank": 2,
+        "shows_changed_line": false,
+        "shown_lines": 298
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": false,
+        "shown_lines": 48,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002612,
+        "seconds": 2.7
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "steps": 4,
+        "calls": 6,
+        "cost_usd": 0.005729,
+        "seconds": 5.4
+      }
+    },
+    "psf/requests#7432": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 227
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002722,
+        "seconds": 2.0
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002827,
+        "seconds": 2.2
+      }
+    },
+    "psf/requests#4795": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 286
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 25,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.003109,
+        "seconds": 2.2
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 25,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.003337,
+        "seconds": 2.6
+      }
+    },
+    "psf/requests#7375": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 298
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002771,
+        "seconds": 2.1
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002769,
+        "seconds": 2.0
+      }
+    },
+    "axios/axios#11554": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 207
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 6,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.003583,
+        "seconds": 2.6
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 13,
+        "steps": 2,
+        "calls": 3,
+        "cost_usd": 0.004553,
+        "seconds": 3.9
+      }
+    },
+    "axios/axios#11533": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": false,
+        "shown_lines": 241
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": false,
+        "shown_lines": 16,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.003403,
+        "seconds": 2.4
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": false,
+        "shown_lines": 3,
+        "steps": 3,
+        "calls": 4,
+        "cost_usd": 0.005773,
+        "seconds": 4.6
+      }
+    },
+    "axios/axios#11523": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 228
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.003247,
+        "seconds": 2.1
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "steps": 5,
+        "calls": 8,
+        "cost_usd": 0.00738,
+        "seconds": 5.4
+      }
+    },
+    "axios/axios#4836": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 202
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 31,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002678,
+        "seconds": 1.9
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 31,
+        "steps": 2,
+        "calls": 2,
+        "cost_usd": 0.003752,
+        "seconds": 2.3
+      }
+    },
+    "expressjs/express#7365": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 385
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 18,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002951,
+        "seconds": 1.9
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 18,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.003103,
+        "seconds": 1.9
+      }
+    },
+    "expressjs/express#6935": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 386
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002527,
+        "seconds": 1.5
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "steps": 2,
+        "calls": 2,
+        "cost_usd": 0.00363,
+        "seconds": 2.0
+      }
+    },
+    "expressjs/express#6896": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 331
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 9,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002495,
+        "seconds": 1.6
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 9,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002618,
+        "seconds": 1.7
+      }
+    },
+    "expressjs/express#6462": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 306
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 4,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002447,
+        "seconds": 2.1
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 4,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002672,
+        "seconds": 1.9
+      }
+    },
+    "gin-gonic/gin#5051": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 265
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 24,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.003009,
+        "seconds": 2.0
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 14,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.003136,
+        "seconds": 2.1
+      }
+    },
+    "gin-gonic/gin#3134": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 310
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 9,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002913,
+        "seconds": 2.2
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 43,
+        "steps": 3,
+        "calls": 5,
+        "cost_usd": 0.005876,
+        "seconds": 4.7
+      }
+    },
+    "gin-gonic/gin#5016": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 366
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 13,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.003458,
+        "seconds": 2.5
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 13,
+        "steps": 3,
+        "calls": 5,
+        "cost_usd": 0.005566,
+        "seconds": 4.6
+      }
+    },
+    "gin-gonic/gin#4983": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 220
+      },
+      "single": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "steps": 1,
+        "calls": 1,
+        "cost_usd": 0.002316,
+        "seconds": 1.6
+      },
+      "explore": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "steps": 2,
+        "calls": 3,
+        "cost_usd": 0.00372,
+        "seconds": 2.8
+      }
+    }
+  }
+}
