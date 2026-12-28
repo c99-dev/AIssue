@@ -55,7 +55,7 @@ async function findByRepository(repoId, state) {
   return rows.map(toIssue);
 }
 
-// 사용자가 추적하는 모든 저장소의 이슈
+// 내 저장소의 이슈. 한 번도 분석하지 못한 저장소는 목록에 없으므로 뺀다.
 async function findByUser(userId, { state, search, limit, offset }) {
   const filter = searchFilter(search);
   const rows = await Database.query(
@@ -64,7 +64,8 @@ async function findByUser(userId, { state, search, limit, offset }) {
      JOIN repositories r ON r.repo_id = t.repo_id
      JOIN issues i ON i.repo_id = r.repo_id
      ${PIN_JOIN}
-     WHERE t.user_id = ? ${state ? 'AND i.state = ?' : ''}${filter.sql}
+     WHERE t.user_id = ? AND r.last_analyzed_at IS NOT NULL
+       ${state ? 'AND i.state = ?' : ''}${filter.sql}
      ORDER BY is_pinned DESC, i.created_at_github DESC, i.issue_id DESC
      LIMIT ? OFFSET ?`,
     [userId, userId, ...(state ? [state] : []), ...filter.params, limit, offset]

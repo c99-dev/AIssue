@@ -271,6 +271,11 @@ describe('저장소 분석', () => {
     assert.equal(status.data.data.errorType, 'REPOSITORY_SIZE_EXCEEDED');
     assert.equal(await usageOf(user), 0);
     assert.equal(env.flask.count('POST /repository/summarize-readme'), 0);
+
+    // 분석하지 못한 저장소는 이슈를 가져왔더라도 이슈 목록에 나오지 않는다.
+    await waitFor(async () => (await env.query('SELECT * FROM issues')).length === 1);
+    assert.equal((await env.call('GET', '/issues', { user })).data.data.length, 0);
+
     assert.equal((await analyze(user)).status, 202);
   });
 
