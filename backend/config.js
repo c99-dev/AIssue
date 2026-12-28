@@ -63,7 +63,7 @@ const config = {
       monthlyFree: integer('MONTHLY_REPOSITORY_ANALYSES', 3),
       monthlyPro: integer('MONTHLY_REPOSITORY_ANALYSES_PRO', 30),
       daily: integer('DAILY_REPOSITORY_ANALYSES', 3),
-      total: integer('DAILY_TOTAL_REPOSITORY_ANALYSES', 20),
+      total: integer('DAILY_TOTAL_REPOSITORY_ANALYSES', 10),
     },
     issue_analysis: {
       daily: integer('DAILY_ISSUE_ANALYSES', 10),
