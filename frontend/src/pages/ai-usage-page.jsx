@@ -43,7 +43,7 @@ export default function AiUsagePage() {
     <div className="space-y-6">
       <PageHeader
         title="AI 사용량"
-        description="Gemini를 부른 횟수와 예상 비용을 확인하세요."
+        description="AI를 부른 횟수와 예상 비용을 확인하세요."
       >
         <Tabs value={days} onValueChange={setDays}>
           <TabsList>
@@ -59,7 +59,7 @@ export default function AiUsagePage() {
       {error && <ErrorMessage error={error} onRetry={reload} />}
       {data && !error && <Usage usage={data} days={days} />}
       <p className="text-xs text-muted-foreground">
-        Gemini가 응답에 적어 준 토큰 수와 2026년 12월 28일의 공식 가격으로
+        AI 응답에 적힌 토큰 수와 2026년 12월 28일의 공식 가격으로
         계산했습니다. 1달러를 {count(WON_PER_USD)}원으로 어림한 값이라 실제
         청구액과 다를 수 있습니다.
       </p>
