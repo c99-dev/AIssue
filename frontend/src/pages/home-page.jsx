@@ -19,14 +19,14 @@ const FEATURES = [
     icon: Code,
     title: '이슈와 관련된 코드 찾기',
     description:
-      '이슈 내용으로 저장소의 코드를 검색해 관련 파일과 코드 조각을 찾고, 원인과 해결 방향을 정리합니다.',
+      '이슈 내용으로 저장소의 코드를 검색하고, 부족하면 AI가 코드를 더 찾아 읽은 뒤 원인과 해결 방향을 정리합니다.',
     points: [
       '코드 이름과 의미를 함께 쓰는 검색',
-      '분석한 커밋의 파일과 줄 번호로 바로 이동',
-      '관련 코드마다 이유 설명',
+      '고칠 곳의 파일과 줄 번호로 바로 이동',
+      '실제 코드를 고치는 diff 제안',
     ],
-    image: '/screenshot-issues.png',
-    imageAlt: '이슈 목록 화면',
+    image: '/screenshot-analysis.webp',
+    imageAlt: '이슈와 관련된 파일과 코드를 보여 주는 AI 분석 화면',
   },
   {
     icon: MessageSquare,
@@ -38,7 +38,7 @@ const FEATURES = [
       '저장소별로 이어지는 대화',
       '기여 문서와 코딩 규칙 안내',
     ],
-    image: '/screenshot-chat.png',
+    image: '/screenshot-chat.webp',
     imageAlt: '저장소 AI 챗봇 화면',
   },
   {
@@ -47,7 +47,7 @@ const FEATURES = [
     description:
       '긴 영문 README를 한국어로 요약해 프로젝트의 목적과 사용 방법을 빠르게 파악할 수 있습니다.',
     points: ['README 한국어 요약', '저장소 설명 번역', '원문으로 바로 이동'],
-    image: '/screenshot-overview.png',
+    image: '/screenshot-overview.webp',
     imageAlt: '저장소 개요 화면',
   },
   {
@@ -60,7 +60,7 @@ const FEATURES = [
       '라이선스의 허용 사항과 조건',
       '열린 이슈 검색과 고정',
     ],
-    image: '/screenshot-repository-issues.png',
+    image: '/screenshot-issues.webp',
     imageAlt: '저장소 이슈 목록 화면',
   },
 ];
