@@ -43,7 +43,7 @@ class IssueAnalyzer:
         index = self._search.open(repository)
         body = body[:MAX_ISSUE_CHARS]
 
-        query = self._search_query(title, body)
+        query = search_query(self._gemini, title, body)
         hits = self._search.search(index, query, keywords=f"{title}\n{body}\n{query}")
         analysis = _parse_json(
             self._gemini.generate(
@@ -74,16 +74,18 @@ class IssueAnalyzer:
             "commitSha": index.commit,
         }
 
-    def _search_query(self, title: str, body: str) -> str:
-        result = _parse_json(
-            self._gemini.generate(
-                prompts.issue_search_query(title, body),
-                schema=_QUERY_SCHEMA,
-                max_output_tokens=512,
-            ),
-            _QUERY_SCHEMA["required"],
-        )
-        return result["query"].strip() or title
+
+def search_query(gemini: GeminiService, title: str, body: str) -> str:
+    """이슈에서 코드 검색에 쓸 문장을 만든다."""
+    result = _parse_json(
+        gemini.generate(
+            prompts.issue_search_query(title, body),
+            schema=_QUERY_SCHEMA,
+            max_output_tokens=512,
+        ),
+        _QUERY_SCHEMA["required"],
+    )
+    return result["query"].strip() or title
 
 
 def _related_files(
