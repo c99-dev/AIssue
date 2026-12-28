@@ -1,566 +1,231 @@
 import Database from '../database/database.js';
-import githubApiService from '../services/githubApiService.js';
 
-const pool = Database.getConnectionPool();
+const EXCERPT_LENGTH = 300;
 
-// 날짜 포매팅 함수 (YYYY-MM-DD HH:mm:ss)
-function formatDate(date) {
-  if (!date) return '';
-  const d = new Date(date);
-  if (isNaN(d)) return '';
-  const pad = (n) => n.toString().padStart(2, '0');
-  return (
-    d.getFullYear() +
-    '-' +
-    pad(d.getMonth() + 1) +
-    '-' +
-    pad(d.getDate()) +
-    ' ' +
-    pad(d.getHours()) +
-    ':' +
-    pad(d.getMinutes()) +
-    ':' +
-    pad(d.getSeconds())
+// 목록에서는 본문 전체를 보내지 않고 앞부분만 보낸다.
+const LIST_COLUMNS = `
+  i.issue_id, i.repo_id, i.github_issue_number, i.title, LEFT(i.body, ${EXCERPT_LENGTH}) AS body,
+  i.author, i.state, i.labels_json, i.html_url, i.analyzed_at, i.analyzed_commit_sha,
+  i.created_at_github, i.updated_at_github, r.full_name`;
+
+function toIssue(row) {
+  return {
+    issueId: row.issue_id,
+    repoId: row.repo_id,
+    repoName: row.full_name.split('/')[1],
+    repoFullName: row.full_name,
+    githubIssueNumber: row.github_issue_number,
+    title: row.title,
+    body: row.body,
+    author: row.author,
+    state: row.state,
+    labels: row.labels_json ?? [],
+    htmlUrl: row.html_url,
+    analyzedAt: row.analyzed_at,
+    analyzedCommitSha: row.analyzed_commit_sha,
+    createdAtGithub: row.created_at_github,
+    updatedAtGithub: row.updated_at_github,
+    ...(row.viewed_at && { viewedAt: row.viewed_at }),
+  };
+}
+
+function searchFilter(search) {
+  if (!search) return { sql: '', params: [] };
+  // LIKE에서 특별한 뜻이 있는 문자를 그대로 찾게 한다.
+  const pattern = `%${search.replace(/[\\%_]/g, '\\$&')}%`;
+  return {
+    sql: ' AND (i.title LIKE ? OR i.body LIKE ? OR r.full_name LIKE ?)',
+    params: [pattern, pattern, pattern],
+  };
+}
+
+async function findByRepository(repoId, state) {
+  const rows = await Database.query(
+    `SELECT ${LIST_COLUMNS}
+     FROM issues i JOIN repositories r ON r.repo_id = i.repo_id
+     WHERE i.repo_id = ? ${state ? 'AND i.state = ?' : ''}
+     ORDER BY i.created_at_github DESC`,
+    state ? [repoId, state] : [repoId]
   );
+  return rows.map(toIssue);
 }
 
-// 저장소 URL 구성 함수
-function buildRepoUrl(repoFullName) {
-  if (!repoFullName) return '';
-  return `https://github.com/${repoFullName}`;
+// 사용자가 추적하는 모든 저장소의 이슈
+async function findByUser(userId, { state, search, limit, offset }) {
+  const filter = searchFilter(search);
+  const rows = await Database.query(
+    `SELECT ${LIST_COLUMNS}
+     FROM user_tracked_repositories t
+     JOIN repositories r ON r.repo_id = t.repo_id
+     JOIN issues i ON i.repo_id = r.repo_id
+     WHERE t.user_id = ? ${state ? 'AND i.state = ?' : ''}${filter.sql}
+     ORDER BY i.created_at_github DESC, i.issue_id DESC
+     LIMIT ? OFFSET ?`,
+    [userId, ...(state ? [state] : []), ...filter.params, limit, offset]
+  );
+  return rows.map(toIssue);
 }
 
-// 이슈 목록 조회 (repoId 기준, 저장소명 포함)
-async function selectIssuesByRepoId(repoId, state = null) {
-  try {
-    let query = `
-      SELECT i.*, r.full_name as repo_full_name
-      FROM issues i
-      JOIN repositories r ON i.repo_id = r.repo_id
-      WHERE i.repo_id = ?
-    `;
-    const params = [repoId];
-    if (state) {
-      query += ` AND i.state = ?`;
-      params.push(state);
-    }
-    query += ` ORDER BY i.created_at_github DESC`;
-    const [rows] = await pool.query(query, params);
-    const data = rows.map((row) => ({
-      issueId: row.issue_id,
-      repoId: row.repo_id,
-      githubIssueId: row.github_issue_id,
-      githubIssueNumber: row.github_issue_number,
-      title: row.title,
-      body: row.body,
-      author: row.author,
-      state: row.state,
-      score: row.score,
-      htmlUrl: row.html_url,
-      summaryGpt: row.summary_gpt,
-      tagsGptJson: row.tags_gpt_json,
-      createdAtGithub: formatDate(row.created_at_github),
-      updatedAtGithub: formatDate(row.updated_at_github),
-      createdAtDb: formatDate(row.created_at_db),
-      updatedAtDb: formatDate(row.updated_at_db),
-      repoName: row.repo_full_name ? row.repo_full_name.split('/')[1] : '',
-    }));
-    return { success: true, data };
-  } catch (error) {
-    console.error('이슈 목록 조회 오류:', error.message);
-    return { success: false, error: error.message };
-  }
+async function findRecent(userId, { search, limit, offset }) {
+  const filter = searchFilter(search);
+  const rows = await Database.query(
+    `SELECT ${LIST_COLUMNS}, v.viewed_at
+     FROM user_recent_issues v
+     JOIN issues i ON i.issue_id = v.issue_id
+     JOIN repositories r ON r.repo_id = i.repo_id
+     WHERE v.user_id = ?${filter.sql}
+     ORDER BY v.viewed_at DESC, i.issue_id DESC
+     LIMIT ? OFFSET ?`,
+    [userId, ...filter.params, limit, offset]
+  );
+  return rows.map(toIssue);
 }
 
-// 여러 저장소의 이슈를 한 번에 불러오기 (페이지네이션 지원, 저장소명 포함)
-async function selectIssuesByRepoIds({
-  repoIds = [],
-  state = null,
-  limit = 20,
-  offset = 0,
-  search = '',
-}) {
-  if (!repoIds || repoIds.length === 0) return { success: true, data: [] };
-  try {
-    let query = `
-      SELECT i.*, r.full_name as repo_full_name
-      FROM issues i
-      JOIN repositories r ON i.repo_id = r.repo_id
-      WHERE i.repo_id IN (${repoIds.map(() => '?').join(',')})
-    `;
-    const params = [...repoIds];
-    if (state) {
-      query += ` AND i.state = ?`;
-      params.push(state);
-    }
-    if (search) {
-      query += ` AND (i.title LIKE ? OR i.body LIKE ?)`;
-      params.push(`%${search}%`, `%${search}%`);
-    }
-    query += ` ORDER BY i.created_at_github DESC LIMIT ? OFFSET ?`;
-    params.push(Number(limit), Number(offset));
-    const [rows] = await pool.query(query, params);
-    const data = rows.map((row) => ({
-      issueId: row.issue_id,
-      repoId: row.repo_id,
-      githubIssueId: row.github_issue_id,
-      githubIssueNumber: row.github_issue_number,
-      title: row.title,
-      body: row.body,
-      author: row.author,
-      state: row.state,
-      score: row.score,
-      htmlUrl: row.html_url,
-      summaryGpt: row.summary_gpt,
-      tagsGptJson: row.tags_gpt_json,
-      createdAtGithub: formatDate(row.created_at_github),
-      updatedAtGithub: formatDate(row.updated_at_github),
-      createdAtDb: formatDate(row.created_at_db),
-      updatedAtDb: formatDate(row.updated_at_db),
-      repoName: row.repo_full_name ? row.repo_full_name.split('/')[1] : '', // 저장소명 추가
-      repoFullName: row.repo_full_name || '',
-    }));
-    return { success: true, data };
-  } catch (error) {
-    console.error('여러 저장소 이슈 목록 조회 오류:', error.message);
-    return { success: false, error: error.message };
-  }
+async function saveRecent(userId, issueId) {
+  // 없는 이슈 번호면 아무 행도 넣지 않는다.
+  const { affectedRows } = await Database.query(
+    `INSERT INTO user_recent_issues (user_id, issue_id, viewed_at)
+     SELECT ?, issue_id, NOW() FROM issues WHERE issue_id = ?
+     ON DUPLICATE KEY UPDATE viewed_at = NOW()`,
+    [userId, issueId]
+  );
+  return affectedRows > 0;
 }
 
-// open 이슈 목록을 DB에 저장 (bulk upsert)
-async function upsertIssues(repoId, issues) {
-  if (!issues || issues.length === 0) return { success: true };
-  try {
-    const values = issues.map((issue) => [
-      repoId,
-      issue.id,
-      issue.number,
-      issue.title,
-      issue.body || '',
-      issue.user?.login || '',
-      issue.state,
-      issue.html_url,
-      new Date(issue.created_at),
-      new Date(issue.updated_at),
-    ]);
-    const [result] = await pool.query(
-      `INSERT INTO issues (
-        repo_id, github_issue_id, github_issue_number, title, body, author, state, html_url, created_at_github, updated_at_github
-      ) VALUES ?
-      ON DUPLICATE KEY UPDATE
-        title=VALUES(title),
-        body=VALUES(body),
-        author=VALUES(author),
-        state=VALUES(state),
-        html_url=VALUES(html_url),
-        updated_at_github=VALUES(updated_at_github),
-        updated_at_db=NOW()`,
-      [values]
-    );
-    return { success: true, data: { affectedRows: result.affectedRows } };
-  } catch (error) {
-    console.error('이슈 bulk upsert 오류:', error.message);
-    return { success: false, error: error.message };
-  }
+async function findByNumber(repoId, issueNumber) {
+  const [row] = await Database.query(
+    `SELECT i.*, r.full_name
+     FROM issues i JOIN repositories r ON r.repo_id = i.repo_id
+     WHERE i.repo_id = ? AND i.github_issue_number = ?`,
+    [repoId, issueNumber]
+  );
+  if (!row) return null;
+  return {
+    ...toIssue(row),
+    summary: row.summary_gpt,
+    suggestion: row.solution_suggestion_gpt,
+  };
 }
 
-// 최근 본 이슈 저장 (userId, issueId, viewedAt)
-async function upsertRecentIssue(userId, issueId, viewedAt = new Date()) {
-  try {
-    const [result] = await pool.query(
-      `INSERT INTO user_recent_issues (user_id, issue_id, viewed_at)
-       VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE viewed_at = VALUES(viewed_at)`,
-      [userId, issueId, viewedAt]
-    );
-    return { success: true, data: { affectedRows: result.affectedRows } };
-  } catch (error) {
-    console.error('최근 본 이슈 저장 오류:', error.message);
-    return { success: false, error: error.message };
-  }
-}
-
-// 최근 본 이슈 목록 조회 (페이지네이션, 저장소명 포함)
-async function selectRecentIssues(userId, limit = 20, offset = 0) {
-  try {
-    const [rows] = await pool.query(
-      `SELECT i.*, uri.viewed_at, r.full_name as repo_full_name
-       FROM user_recent_issues uri
-       JOIN issues i ON uri.issue_id = i.issue_id
-       JOIN repositories r ON i.repo_id = r.repo_id
-       WHERE uri.user_id = ?
-       ORDER BY uri.viewed_at DESC
-       LIMIT ? OFFSET ?`,
-      [userId, Number(limit), Number(offset)]
-    );
-    const data = rows.map((row) => ({
-      issueId: row.issue_id,
-      repoId: row.repo_id,
-      githubIssueId: row.github_issue_id,
-      githubIssueNumber: row.github_issue_number,
-      title: row.title,
-      body: row.body,
-      author: row.author,
-      state: row.state,
-      score: row.score,
-      htmlUrl: row.html_url,
-      summaryGpt: row.summary_gpt,
-      tagsGptJson: row.tags_gpt_json,
-      createdAtGithub: formatDate(row.created_at_github),
-      updatedAtGithub: formatDate(row.updated_at_github),
-      createdAtDb: formatDate(row.created_at_db),
-      updatedAtDb: formatDate(row.updated_at_db),
-      viewedAt: formatDate(row.viewed_at),
-      repoName: row.repo_full_name ? row.repo_full_name.split('/')[1] : '',
-      repoFullName: row.repo_full_name || '',
-    }));
-    return { success: true, data };
-  } catch (error) {
-    console.error('최근 본 이슈 목록 조회 오류:', error.message);
-    return { success: false, error: error.message };
-  }
-}
-
-// 이슈 댓글 조회 함수 개선 (GitHub API 연동)
-async function selectIssueComments(
-  repoId,
-  githubIssueNumber,
-  repoFullName,
-  userGithubAccessToken
-) {
-  try {
-    // GitHub API에서 댓글을 가져옴
-    if (!repoFullName) {
-      return { success: true, data: [] };
-    }
-    const comments = await githubApiService.getIssueComments(
-      repoFullName,
-      githubIssueNumber,
-      userGithubAccessToken
-    );
-    // GitHub API 응답을 프론트에서 사용하는 형태로 변환
-    const data = (comments || []).map((c) => ({
-      user: c.user?.login || '사용자',
-      body: c.body || '',
-      createdAt: c.created_at
-        ? new Date(c.created_at).toLocaleString('ko-KR')
-        : '',
-      avatarUrl: c.user?.avatar_url || '',
-      commentId: c.id,
-    }));
-    return { success: true, data };
-  } catch (error) {
-    console.error('이슈 댓글 조회 오류:', error.message);
-    return { success: false, error: error.message };
-  }
-}
-
-// AI 코드 스니펫 추천 조회
-async function selectRecommendedCodeSnippets(issueId) {
-  try {
-    // type='snippet'만 조회
-    const [rows] = await pool.query(
-      `SELECT 
-        recommendation_id,
-        file_path,
-        function_name,
-        class_name,
-        code_snippet,
-        relevance_score,
-        explanation_gpt
-       FROM recommended_code_snippets 
-       WHERE issue_id = ? AND type = 'snippet'
-       ORDER BY relevance_score DESC 
-       LIMIT 10`,
-      [issueId]
-    );
-
-    const data = rows.map((row) => ({
-      recommendationId: row.recommendation_id,
-      filePath: row.file_path,
-      functionName: row.function_name,
-      className: row.class_name,
-      codeSnippet: row.code_snippet,
-      relevanceScore: parseFloat(row.relevance_score || 0),
-      explanationGpt: row.explanation_gpt,
-    }));
-
-    return { success: true, data };
-  } catch (error) {
-    console.error('AI 코드 스니펫 조회 오류:', error.message);
-    return { success: false, error: error.message };
-  }
-}
-
-// === 관련 파일 추천 조회 함수 추가 ===
-async function selectRecommendedRelatedFiles(issueId) {
-  try {
-    // type='file'만 조회
-    const [rows] = await pool.query(
-      `SELECT 
-        recommendation_id,
-        file_path,
-        relevance_score,
-        explanation_gpt
-       FROM recommended_code_snippets 
-       WHERE issue_id = ? AND type = 'file'
-       ORDER BY relevance_score DESC 
-       LIMIT 10`,
-      [issueId]
-    );
-
-    const data = rows.map((row) => ({
-      path: row.file_path,
-      relevance: parseFloat(row.relevance_score || 0),
-      explanation: row.explanation_gpt,
-    }));
-
-    return { success: true, data };
-  } catch (error) {
-    console.error('AI 관련 파일 추천 조회 오류:', error.message);
-    return { success: false, error: error.message };
-  }
-}
-
-// 이슈 상세 조회 (repoId, githubIssueNumber 기준, 저장소명 포함)
-async function selectIssueDetail(repoId, githubIssueNumber) {
-  try {
-    const [rows] = await pool.query(
-      `SELECT i.*, r.full_name as repo_full_name
-       FROM issues i
-       JOIN repositories r ON i.repo_id = r.repo_id
-       WHERE i.repo_id = ? AND i.github_issue_number = ? LIMIT 1`,
-      [repoId, githubIssueNumber]
-    );
-    if (rows.length === 0) {
-      return { success: false, error: '이슈를 찾을 수 없습니다.' };
-    }
-    const row = rows[0];
-    const data = {
-      issueId: row.issue_id,
-      repoId: row.repo_id,
-      githubIssueId: row.github_issue_id,
-      githubIssueNumber: row.github_issue_number,
-      title: row.title,
-      body: row.body,
-      author: row.author,
-      state: row.state,
-      score: row.score,
-      htmlUrl: row.html_url,
-      summaryGpt: row.summary_gpt,
-      tagsGptJson: row.tags_gpt_json,
-      createdAtGithub: formatDate(row.created_at_github),
-      updatedAtGithub: formatDate(row.updated_at_github),
-      createdAtDb: formatDate(row.created_at_db),
-      updatedAtDb: formatDate(row.updated_at_db),
-      repoName: row.repo_full_name ? row.repo_full_name.split('/')[1] : '',
-      repoFullName: row.repo_full_name || '',
-      repoUrl: buildRepoUrl(row.repo_full_name),
-      // === AI 해결 제안도 포함 ===
-      solutionSuggestion: row.solution_suggestion_gpt || '',
-    };
-    return { success: true, data };
-  } catch (error) {
-    console.error('이슈 상세 조회 오류:', error.message);
-    return { success: false, error: error.message };
-  }
-}
-
-// 이슈 상세 조회 (댓글 및 AI 분석 포함)
-async function selectIssueDetailWithExtras(
-  repoId,
-  githubIssueNumber,
-  commentsOverride = null
-) {
-  try {
-    // 기본 이슈 정보 조회
-    const issueResult = await selectIssueDetail(repoId, githubIssueNumber);
-    if (!issueResult.success) {
-      return issueResult;
-    }
-
-    const issue = issueResult.data;
-
-    // 댓글 조회
-    let comments = [];
-    if (commentsOverride) {
-      comments = commentsOverride;
-    } else {
-      const commentsResult = await selectIssueComments(
-        repoId,
-        githubIssueNumber
+// 열린 이슈를 저장한다. 전체를 받았으면 목록에 없는 이슈는 닫힌 것으로 바꾼다.
+async function syncOpenIssues(repoId, issues, isComplete) {
+  await Database.transaction(async (query) => {
+    if (isComplete) {
+      await query(
+        "UPDATE issues SET state = 'closed' WHERE repo_id = ? AND state = 'open'",
+        [repoId]
       );
-      comments = commentsResult.success ? commentsResult.data : [];
     }
-
-    // AI 코드 스니펫 조회
-    const snippetsResult = await selectRecommendedCodeSnippets(issue.issueId);
-    const codeSnippets = snippetsResult.success ? snippetsResult.data : [];
-
-    // === 관련 파일 추천 조회 ===
-    const relatedFilesResult = await selectRecommendedRelatedFiles(
-      issue.issueId
+    if (issues.length === 0) return;
+    await query(
+      `INSERT INTO issues
+         (repo_id, github_issue_id, github_issue_number, title, body, author, state,
+          labels_json, html_url, created_at_github, updated_at_github)
+       VALUES ?
+       ON DUPLICATE KEY UPDATE
+         title = VALUES(title), body = VALUES(body), author = VALUES(author),
+         state = VALUES(state), labels_json = VALUES(labels_json),
+         updated_at_github = VALUES(updated_at_github)`,
+      [
+        issues.map((issue) => [
+          repoId,
+          issue.id,
+          issue.number,
+          issue.title,
+          issue.body ?? '',
+          issue.user?.login ?? null,
+          issue.state,
+          JSON.stringify(
+            issue.labels.map(({ name, color }) => ({ name, color: `#${color}` }))
+          ),
+          issue.html_url,
+          new Date(issue.created_at),
+          new Date(issue.updated_at),
+        ]),
+      ]
     );
-    const relatedFiles = relatedFilesResult.success
-      ? relatedFilesResult.data
-      : [];
-
-    // 라벨 정보 파싱 (JSON에서 배열로 변환)
-    let labels = [];
-    if (issue.tagsGptJson) {
-      try {
-        const tagsData = JSON.parse(issue.tagsGptJson);
-        labels = Array.isArray(tagsData) ? tagsData : [];
-      } catch (error) {
-        console.warn('태그 JSON 파싱 오류:', error.message);
-      }
-    }
-
-    // 분석 여부 플래그 추가
-    const hasAnalysis =
-      !!issue.summaryGpt &&
-      issue.summaryGpt.trim() !== '' &&
-      issue.summaryGpt !== 'AI 요약 정보 없음';
-
-    return {
-      success: true,
-      data: {
-        ...issue,
-        labels,
-        comments,
-        aiAnalysis: {
-          summary: issue.summaryGpt || 'AI 요약 정보 없음',
-          codeSnippets: codeSnippets.map((snippet) => ({
-            file: snippet.filePath,
-            code: snippet.codeSnippet,
-            relevance: snippet.relevanceScore,
-            explanation: snippet.explanationGpt,
-            functionName: snippet.functionName,
-            className: snippet.className,
-          })),
-          relatedFiles: relatedFiles,
-          suggestion: issue.solutionSuggestion || '',
-        },
-        hasAnalysis, // 분석 여부 반환
-      },
-    };
-  } catch (error) {
-    console.error('이슈 상세 조회 (확장) 오류:', error.message);
-    return { success: false, error: error.message };
-  }
+  });
 }
 
-// AI 분석 결과 저장
-async function updateIssueAnalysis(issueId, analysisData) {
-  try {
-    const { summary, relatedFiles, codeSnippets, solutionSuggestion } =
-      analysisData;
-    // 이슈 테이블에 요약 업데이트
-    await pool.query('UPDATE issues SET summary_gpt = ? WHERE issue_id = ?', [
-      summary,
-      issueId,
-    ]);
+// 요약과 관련 코드를 함께 저장한다. 도중에 실패하면 분석하지 않은 상태로 남는다.
+async function saveAnalysis(issueId, result) {
+  const files = result.relatedFiles.map((file) => [
+    issueId, 'file', file.path, file.githubUrl, null, null, null, file.relevance, null,
+  ]);
+  const snippets = result.codeSnippets.map((snippet) => [
+    issueId,
+    'snippet',
+    snippet.file,
+    snippet.githubUrl,
+    snippet.startLine,
+    snippet.endLine,
+    snippet.code,
+    snippet.relevance,
+    snippet.explanation,
+  ]);
 
-    // 관련 파일 정보를 recommended_code_snippets 테이블에 저장 (type='file')
-    if (relatedFiles && relatedFiles.length > 0) {
-      for (const file of relatedFiles) {
-        await pool.query(
-          `INSERT INTO recommended_code_snippets 
-           (issue_id, file_path, code_snippet, relevance_score, explanation_gpt, function_name, class_name, type)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'file')`,
-          [
-            issueId,
-            file.path,
-            '', // 관련 파일은 코드 없음
-            file.relevance,
-            `관련도 ${file.relevance}%의 파일입니다.`,
-            null,
-            null,
-          ]
-        );
-      }
+  await Database.transaction(async (query) => {
+    await query('DELETE FROM recommended_code_snippets WHERE issue_id = ?', [issueId]);
+    if (files.length + snippets.length > 0) {
+      await query(
+        `INSERT INTO recommended_code_snippets
+           (issue_id, type, file_path, github_url, start_line, end_line, code_snippet,
+            relevance_score, explanation_gpt)
+         VALUES ?`,
+        [[...files, ...snippets]]
+      );
     }
-
-    // 코드 스니펫 저장 (type='snippet')
-    if (codeSnippets && codeSnippets.length > 0) {
-      for (const snippet of codeSnippets) {
-        await pool.query(
-          `INSERT INTO recommended_code_snippets 
-           (issue_id, file_path, code_snippet, relevance_score, explanation_gpt, function_name, class_name, type)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'snippet')`,
-          [
-            issueId,
-            snippet.file,
-            snippet.code,
-            snippet.relevance,
-            snippet.explanation,
-            null,
-            null,
-          ]
-        );
-      }
-    }
-
-    // AI 해결 제안 저장 (컬럼이 없을 경우 무시)
-    if (solutionSuggestion) {
-      try {
-        await pool.query(
-          'UPDATE issues SET solution_suggestion_gpt = ? WHERE issue_id = ?',
-          [solutionSuggestion, issueId]
-        );
-      } catch (err) {
-        if (
-          err.message &&
-          err.message.includes('Unknown column') &&
-          err.message.includes('solution_suggestion_gpt')
-        ) {
-          // 컬럼이 없으면 무시
-        } else {
-          throw err;
-        }
-      }
-    }
-
-    return { success: true };
-  } catch (error) {
-    console.error('AI 분석 결과 저장 오류:', error.message);
-    return { success: false, error: error.message };
-  }
+    await query(
+      `UPDATE issues
+       SET summary_gpt = ?, solution_suggestion_gpt = ?, analyzed_commit_sha = ?, analyzed_at = NOW()
+       WHERE issue_id = ?`,
+      [result.summary, result.solutionSuggestion, result.commitSha, issueId]
+    );
+  });
 }
 
-// 이슈의 AI 분석 상태 확인
-async function checkIssueAnalysisStatus(issueId) {
-  try {
-    const [rows] = await pool.query(
-      'SELECT summary_gpt FROM issues WHERE issue_id = ?',
-      [issueId]
-    );
-
-    if (rows.length === 0) {
-      return { success: false, error: '이슈를 찾을 수 없습니다.' };
-    }
-
-    const hasAnalysis =
-      rows[0].summary_gpt && rows[0].summary_gpt.trim() !== '';
-    return { success: true, hasAnalysis };
-  } catch (error) {
-    console.error('AI 분석 상태 확인 오류:', error.message);
-    return { success: false, error: error.message };
-  }
+// 저장된 분석 결과. 아직 분석하지 않았으면 null
+async function findAnalysis(issue) {
+  if (!issue.analyzedAt) return null;
+  // 분석 서버가 정한 순서를 저장한 번호로 유지한다.
+  const rows = await Database.query(
+    'SELECT * FROM recommended_code_snippets WHERE issue_id = ? ORDER BY recommendation_id',
+    [issue.issueId]
+  );
+  const relevance = (row) => Number(row.relevance_score);
+  return {
+    summary: issue.summary,
+    suggestion: issue.suggestion,
+    commitSha: issue.analyzedCommitSha,
+    analyzedAt: issue.analyzedAt,
+    relatedFiles: rows
+      .filter((row) => row.type === 'file')
+      .map((row) => ({
+        path: row.file_path,
+        githubUrl: row.github_url,
+        relevance: relevance(row),
+      })),
+    codeSnippets: rows
+      .filter((row) => row.type === 'snippet')
+      .map((row) => ({
+        file: row.file_path,
+        githubUrl: row.github_url,
+        startLine: row.start_line,
+        endLine: row.end_line,
+        code: row.code_snippet,
+        relevance: relevance(row),
+        explanation: row.explanation_gpt,
+      })),
+  };
 }
 
 export default {
-  selectIssuesByRepoId,
-  selectIssuesByRepoIds,
-  upsertIssues,
-  upsertRecentIssue,
-  selectRecentIssues,
-  selectIssueDetail,
-  selectIssueComments,
-  selectRecommendedCodeSnippets,
-  // === 관련 파일 추천 함수도 export ===
-  selectRecommendedRelatedFiles,
-  selectIssueDetailWithExtras,
-  updateIssueAnalysis,
-  checkIssueAnalysisStatus,
+  findByRepository,
+  findByUser,
+  findRecent,
+  saveRecent,
+  findByNumber,
+  syncOpenIssues,
+  saveAnalysis,
+  findAnalysis,
 };
