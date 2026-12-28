@@ -1,15 +1,18 @@
-import crypto from 'crypto';
+import crypto from 'node:crypto';
 
-// 사용자 인증 토큰 관리 유틸리티 (GitHub 로그인 필수)
-function generateRefreshToken() {
-  return crypto.randomBytes(64).toString('hex');
+export function generateToken() {
+  return crypto.randomBytes(32).toString('base64url');
 }
 
-function hashToken(token) {
+export function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-export default {
-  generateRefreshToken,
-  hashToken,
-};
+// 비교 시간으로 값을 추측할 수 없게 해시끼리 비교한다.
+export function isSameToken(given, expected) {
+  if (typeof given !== 'string' || !given || !expected) return false;
+  return crypto.timingSafeEqual(
+    Buffer.from(hashToken(given)),
+    Buffer.from(hashToken(expected))
+  );
+}

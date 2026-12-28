@@ -1,20 +1,51 @@
-// 전역 에러 핸들링 미들웨어
-const errorHandler = (err, req, res, next) => {
-  console.error('서버 에러:', err.stack);
+import { AppError } from '../utils/errors.js';
 
-  // JWT 인증 오류 처리
-  if (err.name === 'UnauthorizedError') {
-    return res.status(401).json({
+export function notFoundHandler(req, res) {
+  res.status(404).json({
+    success: false,
+    message: '요청한 주소를 찾을 수 없습니다.',
+    errorType: 'ROUTE_NOT_FOUND',
+  });
+}
+
+// 모든 오류를 응답으로 바꾸는 곳. 예상하지 못한 오류의 내용은 로그에만 남긴다.
+export default function errorHandler(error, req, res, next) {
+  if (res.headersSent) return next(error);
+
+  if (error instanceof AppError) {
+    if (error.status >= 500) {
+      console.error(`${req.method} ${req.path}:`, error.errorType, error.cause ?? '');
+    }
+    return res.status(error.status).json({
       success: false,
-      message: '유효하지 않은 토큰입니다.',
+      message: error.message,
+      errorType: error.errorType,
     });
   }
 
-  // 기타 오류 처리
-  res.status(500).json({
-    success: false,
-    message: err.message || '서버 내부 오류가 발생했습니다.',
-  });
-};
+  // express-jwt의 인증 실패
+  if (error.name === 'UnauthorizedError') {
+    return res.status(401).json({
+      success: false,
+      message: '로그인이 필요합니다.',
+      errorType: 'UNAUTHORIZED',
+    });
+  }
 
-export default errorHandler;
+  // JSON 형식 오류, 본문 크기 초과처럼 Express가 상태 코드를 정한 오류
+  if (error.expose && error.status >= 400 && error.status < 500) {
+    return res.status(error.status).json({
+      success: false,
+      message: '요청 형식이 올바르지 않습니다.',
+      errorType: 'BAD_REQUEST',
+    });
+  }
+
+  // DB 오류 객체에는 입력값이 든 SQL이 있어 스택만 남긴다.
+  console.error(`${req.method} ${req.path}:`, error.stack);
+  return res.status(500).json({
+    success: false,
+    message: '서버 오류가 발생했습니다. 잠시 후 다시 시도해주세요.',
+    errorType: 'INTERNAL_ERROR',
+  });
+}
