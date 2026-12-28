@@ -1,5 +1,5 @@
--- AIssue 데이터베이스 구조. 비어 있는 데이터베이스에 한 번 실행한다.
--- 라이선스 설명은 이어서 licenseData.sql로 넣는다.
+-- AIssue 데이터베이스 구조. npm run db:setup이 실행하며 여러 번 실행해도 된다.
+-- 이미 있는 테이블은 바꾸지 않으므로 구조를 바꿀 때는 ALTER 문을 따로 실행한다.
 
 CREATE TABLE IF NOT EXISTS `users` (
   `user_id` BIGINT NOT NULL AUTO_INCREMENT,
@@ -116,7 +116,6 @@ CREATE TABLE IF NOT EXISTS `recommended_code_snippets` (
   `start_line` INT UNSIGNED NULL,
   `end_line` INT UNSIGNED NULL,
   `code_snippet` MEDIUMTEXT NULL,
-  `relevance_score` DECIMAL(5, 2) NULL COMMENT '이슈와 코드의 임베딩 유사도(0-100)',
   `explanation_gpt` TEXT NULL,
   PRIMARY KEY (`recommendation_id`),
   CONSTRAINT `FK_recommended_code_snippets_issues` FOREIGN KEY (`issue_id`) REFERENCES `issues` (`issue_id`) ON DELETE CASCADE

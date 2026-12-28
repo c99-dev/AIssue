@@ -1,8 +1,8 @@
 // 테스트마다 실제 MySQL과 앱을 띄우고, GitHub와 Flask 분석 서버는 로컬 HTTP 대역으로 바꾼다.
-import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import jwt from 'jsonwebtoken';
 import mysql from 'mysql2/promise';
+import { createTables } from '../database/setup.js';
 
 const JWT_SECRET = 'test-jwt-secret-test-jwt-secret-test';
 export const INTERNAL_TOKEN = 'test-internal-token';
@@ -89,13 +89,10 @@ export async function startEnvironment() {
     password: db.password,
     multipleStatements: true,
   });
-  const readSql = (name) =>
-    readFile(new URL(`../database/${name}`, import.meta.url), 'utf8');
   await admin.query(`DROP DATABASE IF EXISTS ${database}`);
   await admin.query(`CREATE DATABASE ${database} CHARACTER SET utf8mb4`);
   await admin.query(`USE ${database}`);
-  await admin.query(await readSql('schema.sql'));
-  await admin.query(await readSql('licenseData.sql'));
+  await createTables(admin);
 
   Object.assign(process.env, {
     JWT_SECRET,

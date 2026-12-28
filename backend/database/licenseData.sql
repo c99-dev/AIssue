@@ -9,10 +9,10 @@ INSERT INTO licenses (
 VALUES (
         '0BSD',
         'BSD Zero Clause License',
-        'BSD 라이선스의 한 종류로, 소프트웨어의 사용, 수정, 배포에 거의 제약이 없는 매우 허용적인 자유 소프트웨어 라이선스입니다. 저작권 고지 및 보증 부인 고지만 유지하면 됩니다.',
+        'BSD 라이선스에서 저작권 고지 의무까지 없앤 매우 허용적인 라이선스입니다. 조건 없이 사용, 수정, 배포할 수 있습니다.',
         '["상업적 사용", "수정", "배포", "개인 사용"]',
-        '["라이선스 및 저작권 고지 포함"]',
-        '["상표권 사용 금지", "책임 면제", "보증 없음"]'
+        '[]',
+        '["책임 면제", "보증 없음"]'
     ),
     (
         '3D-Slicer-1.0',
@@ -5333,4 +5333,10 @@ VALUES (
         '["상업적 사용", "수정", "배포", "특허권 사용", "개인 사용"]',
         '["라이선스 및 저작권 고지 포함", "상태 변경 명시"]',
         '["책임 면제", "보증 없음"]'
-    );
+    ) AS new
+ON DUPLICATE KEY UPDATE
+    name = new.name,
+    description_summary_html = new.description_summary_html,
+    permissions_json = new.permissions_json,
+    conditions_json = new.conditions_json,
+    limitations_json = new.limitations_json;
