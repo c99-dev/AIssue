@@ -1,0 +1,91 @@
+from dataclasses import replace
+
+import pytest
+
+from app.core.exceptions import NoSourceFilesError, RepositoryTooLargeError
+from app.services.document_loader import DocumentLoader
+
+
+def write(root, path, text="value = 1\n"):
+    target = root / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8")
+    return target
+
+
+def test_주_언어가_아닌_소스와_파생_확장자도_읽는다(config, tmp_path):
+    for path in ("a.ts", "b.tsx", "c.jsx", "d.h", "e.py"):
+        write(tmp_path, path)
+
+    chunks = DocumentLoader(config).load_chunks(tmp_path)
+
+    assert {chunk.path for chunk in chunks} == {"a.ts", "b.tsx", "c.jsx", "d.h", "e.py"}
+
+
+def test_의존성과_빌드_결과는_읽지_않는다(config, tmp_path):
+    write(tmp_path, "src/app.js")
+    for path in ("node_modules/x/index.js", "dist/app.js", "src/jquery.min.js"):
+        write(tmp_path, path)
+
+    chunks = DocumentLoader(config).load_chunks(tmp_path)
+
+    assert {chunk.path for chunk in chunks} == {"src/app.js"}
+
+
+def test_저장소_밖을_가리키는_링크는_읽지_않는다(config, tmp_path):
+    secret = write(tmp_path, "server/.env", "SECRET=1")
+    root = tmp_path / "repo"
+    write(root, "app.py")
+    try:
+        (root / "leak.py").symlink_to(secret)
+        (root / "README.md").symlink_to(secret)
+        (root / "docs").symlink_to(secret.parent, target_is_directory=True)
+    except OSError:
+        pytest.skip("이 환경에서는 심볼릭 링크를 만들 수 없다")
+
+    loader = DocumentLoader(config)
+
+    assert {chunk.path for chunk in loader.load_chunks(root)} == {"app.py"}
+    assert loader.load_documents(root) == {}
+
+
+def test_조각의_줄_번호는_원본과_맞는다(config):
+    lines = [f"def function_{i}():\n    return {i}\n" for i in range(300)]
+    text = "\n".join(lines)
+    source_lines = text.split("\n")
+
+    chunks = DocumentLoader(config).split("big.py", text)
+
+    assert len(chunks) > 1
+    for chunk in chunks:
+        original = "\n".join(source_lines[chunk.start_line - 1 : chunk.end_line])
+        assert chunk.content in original
+
+
+def test_코드가_없으면_원인을_구분해_알린다(config, tmp_path):
+    write(tmp_path, "notes.txt")
+
+    with pytest.raises(NoSourceFilesError):
+        DocumentLoader(config).load_chunks(tmp_path)
+
+
+def test_조각이_너무_많으면_중단한다(config, tmp_path):
+    for number in range(5):
+        write(tmp_path, f"m{number}.py")
+
+    with pytest.raises(RepositoryTooLargeError):
+        DocumentLoader(replace(config, max_chunks=3)).load_chunks(tmp_path)
+
+
+def test_질의응답용_문서를_찾는다(config, tmp_path):
+    write(tmp_path, "readme.rst", "소개")
+    write(tmp_path, ".github/CONTRIBUTING.md", "기여 방법")
+    write(tmp_path, "LICENSE", "MIT")
+
+    documents = DocumentLoader(config).load_documents(tmp_path)
+
+    assert {kind: item["path"] for kind, item in documents.items()} == {
+        "README": "readme.rst",
+        "CONTRIBUTING": ".github/CONTRIBUTING.md",
+        "LICENSE": "LICENSE",
+    }
