@@ -76,7 +76,7 @@ SUBMIT_ANALYSIS = Tool(
             },
             "solution": {
                 "type": "string",
-                "description": "원인, 수정 방법, 확인할 점을 적은 한국어 마크다운",
+                "description": "원인, 수정 방법(diff 포함), 확인할 점을 적은 한국어 마크다운",
             },
         },
         "required": ["summary", "files", "snippets", "solution"],

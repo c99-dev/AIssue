@@ -58,7 +58,13 @@ class GeminiClient:
         self, prompt: str, tools: list[Tool], *, max_output_tokens: int = 4096
     ) -> Conversation:
         """모델이 도구를 부르며 여러 번 주고받는 대화를 시작한다."""
-        return Conversation(self._generate, prompt, tools, max_output_tokens)
+        return Conversation(
+            self._generate,
+            prompt,
+            tools,
+            max_output_tokens=max_output_tokens,
+            thinking_level=self._config.thinking_level,
+        )
 
     def _generate(
         self,

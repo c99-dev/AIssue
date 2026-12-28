@@ -35,7 +35,13 @@ class Conversation:
     """
 
     def __init__(
-        self, send: Send, prompt: str, tools: list[Tool], max_output_tokens: int
+        self,
+        send: Send,
+        prompt: str,
+        tools: list[Tool],
+        *,
+        max_output_tokens: int,
+        thinking_level: str,
     ):
         self._send = send
         self._contents = [
@@ -54,6 +60,7 @@ class Conversation:
             )
         ]
         self._max_output_tokens = max_output_tokens
+        self._thinking = types.ThinkingConfig(thinking_level=thinking_level)
 
     def request_calls(self, only: str | None = None) -> list[ToolCall]:
         """모델이 부르려는 도구를 받는다. only를 주면 그 도구만 부를 수 있다."""
@@ -64,6 +71,7 @@ class Conversation:
             self._contents,
             types.GenerateContentConfig(
                 max_output_tokens=self._max_output_tokens,
+                thinking_config=self._thinking,
                 tools=self._tools,
                 tool_config=types.ToolConfig(function_calling_config=calling),
             ),
