@@ -63,9 +63,9 @@ class GeminiService:
         return text
 
     def embed(
-        self, texts: list[str], task_type: str | None = None
+        self, texts: list[str], task_type: str | None = None, *, attempts: int = 0
     ) -> list[list[float]]:
-        """텍스트마다 임베딩을 하나씩 만든다.
+        """텍스트마다 임베딩을 하나씩 만든다. attempts를 주면 기본 재시도 횟수를 바꾼다.
 
         gemini-embedding-2는 문자열 목록을 한 문서로 합쳐 임베딩 하나만 돌려준다.
         각 텍스트를 Content로 감싸야 따로 계산된다.
@@ -78,6 +78,11 @@ class GeminiService:
                 config=types.EmbedContentConfig(
                     output_dimensionality=self._config.embedding_dimension,
                     task_type=task_type,
+                    http_options=types.HttpOptions(
+                        retry_options=_retry_options(
+                            attempts or self._config.gemini_max_attempts
+                        )
+                    ),
                 ),
             )
         except ConfigurationError:
@@ -99,13 +104,18 @@ def _create_client(config: Config) -> genai.Client:
         api_key=config.gemini_api_key,
         http_options=types.HttpOptions(
             timeout=config.gemini_timeout_seconds * 1000,
-            retry_options=types.HttpRetryOptions(
-                attempts=config.gemini_max_attempts,
-                initial_delay=2,
-                max_delay=30,
-                http_status_codes=_RETRY_STATUS_CODES,
-            ),
+            retry_options=_retry_options(config.gemini_max_attempts),
         ),
+    )
+
+
+def _retry_options(attempts: int) -> types.HttpRetryOptions:
+    # 2, 4, 8, 16, 30, 30초를 기다린다.
+    return types.HttpRetryOptions(
+        attempts=attempts,
+        initial_delay=2,
+        max_delay=30,
+        http_status_codes=_RETRY_STATUS_CODES,
     )
 
 

@@ -17,6 +17,7 @@ class CodeEmbedder:
         self._gemini = gemini
         self._batch_size = config.embedding_batch_size
         self._workers = config.embedding_workers
+        self._attempts = config.indexing_max_attempts
         self._uses_task_type = config.embedding_model in _TASK_TYPE_MODELS
 
     def embed_documents(
@@ -43,6 +44,7 @@ class CodeEmbedder:
                     self._gemini.embed,
                     texts[start : start + self._batch_size],
                     task_type,
+                    attempts=self._attempts,
                 ): start
                 for start in starts
             }

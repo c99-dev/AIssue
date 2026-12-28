@@ -45,6 +45,22 @@ def test_텍스트마다_따로_감싸서_임베딩을_요청한다(config):
     assert options.output_dimensionality == config.embedding_dimension
 
 
+def test_인덱싱은_분당_한도가_풀릴_때까지_기다리고_질의는_빨리_실패한다(config):
+    gemini, models = service(config)
+    embedder = CodeEmbedder(gemini, config)
+
+    embedder.embed_documents([("a.py", "코드")])
+    embedder.embed_query("질문")
+
+    document, query = (call[2].http_options.retry_options for call in models.calls)
+    waits = [
+        min(document.initial_delay * 2**count, document.max_delay)
+        for count in range(document.attempts - 1)
+    ]
+    assert sum(waits) > 60
+    assert query.attempts == config.gemini_max_attempts
+
+
 def test_임베딩이_하나로_합쳐지면_실패로_본다(config):
     gemini, _ = service(config, merge=True)
 
@@ -103,7 +119,7 @@ def test_예전_모델은_용도를_설정값으로_넘긴다(config):
 
 def test_여러_묶음의_순서를_지킨다(config):
     class Ordered:
-        def embed(self, texts, task_type=None):
+        def embed(self, texts, task_type=None, *, attempts=0):
             return [[float(text.rsplit(" ", 1)[1]) + 1, 1.0] for text in texts]
 
     embedder = CodeEmbedder(Ordered(), replace(config, embedding_batch_size=2))

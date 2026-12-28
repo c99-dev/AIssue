@@ -27,7 +27,7 @@ class FakeGemini:
         self.responses: list[str | Exception] = []
         self.embedding_error: Exception | None = None
 
-    def embed(self, texts, task_type=None):
+    def embed(self, texts, task_type=None, *, attempts=0):
         if self.embedding_error:
             raise self.embedding_error
         self.embedded.extend(texts)
