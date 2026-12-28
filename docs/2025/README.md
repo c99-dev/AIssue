@@ -9,7 +9,8 @@ Mai-Nova 팀이 2025년 4~7월에 세 저장소에서 개발하며 남긴 기록
 | 이슈 | 이 저장소의 [이슈 1~7번](https://github.com/c99-dev/AIssue/issues?q=is%3Aissue+created%3A2025-06-01..2025-06-30) |
 | 전체 작업 목록 | [프로젝트 보드](https://github.com/users/c99-dev/projects/3) · [AIssue-Overview 이슈](https://github.com/c99-dev/AIssue-Overview/issues?q=is%3Aissue) |
 | 학습·문제 해결 기록 | [AIssue-Overview wiki](https://github.com/c99-dev/AIssue-Overview/wiki) |
-| 회의록, 팀 소개와 발표 자료 | [AIssue-Meeting-Minutes](https://github.com/c99-dev/AIssue-Meeting-Minutes) · [AIssue-Team-Profile](https://github.com/c99-dev/AIssue-Team-Profile) |
+| 기획, 기술 선택, 역할 분담 회의록 | [meetings](meetings) |
+| 팀 소개, 아키텍처와 ERD, 발표 자료 | [team](team/profile/README.md) |
 
 ## PR 기록을 읽는 방법
 
