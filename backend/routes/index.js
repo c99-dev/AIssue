@@ -1,33 +1,22 @@
 import express from 'express';
+import { authenticate } from '../middlewares/authMiddleware.js';
+import accountRoute from './accountRoute.js';
 import authRoute from './authRoute.js';
-import repositoryRoute from './repositoryRoute.js';
-import paymentRoute from './paymentRoute.js';
-import internalRoute from './internalRoute.js';
 import chatbotRoute from './chatbotRoute.js';
-import notificationRoute from './notificationRoute.js';
+import internalRoute from './internalRoute.js';
 import issueRoute from './issueRoute.js';
+import notificationRoute from './notificationRoute.js';
+import repositoryRoute from './repositoryRoute.js';
 
 const router = express.Router();
 
-// 인증 관련 라우트
 router.use('/auth', authRoute);
-
-// 저장소 관련 라우트
-router.use('/repositories', repositoryRoute);
-
-// 결제 및 구독 관련 라우트
-router.use('/payment', paymentRoute);
-
-// 내부 API 라우트 (Flask 콜백용)
-router.use('/internal', internalRoute);
-
-// 챗봇 대화 및 메시지 관련 라우트
-router.use('/chatbot', chatbotRoute);
-
-// 알림 관련 라우트
+router.use('/account', authenticate, accountRoute);
+router.use('/repositories', authenticate, repositoryRoute);
+router.use('/issues', authenticate, issueRoute);
+router.use('/chatbot', authenticate, chatbotRoute);
 router.use('/notification', notificationRoute);
-
-// 이슈 관련 라우트
-router.use('/issues', issueRoute);
+// Flask 분석 서버만 호출한다.
+router.use('/internal', internalRoute);
 
 export default router;
