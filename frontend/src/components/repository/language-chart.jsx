@@ -1,7 +1,5 @@
 import { getLanguageColor } from '../../lib/language';
 
-const VISIBLE_COUNT = 5;
-
 export default function LanguageChart({ languages }) {
   if (languages.length === 0) {
     return (
@@ -15,37 +13,30 @@ export default function LanguageChart({ languages }) {
         className="flex h-2 overflow-hidden rounded-full bg-muted"
         aria-hidden="true"
       >
-        {languages.map(({ languageName, percentage }) => (
+        {languages.map(({ name, percentage }) => (
           <div
-            key={languageName}
+            key={name}
             style={{
-              backgroundColor: getLanguageColor(languageName),
+              backgroundColor: getLanguageColor(name),
               width: `${percentage}%`,
             }}
           />
         ))}
       </div>
       <ul className="space-y-1 text-sm">
-        {languages
-          .slice(0, VISIBLE_COUNT)
-          .map(({ languageName, percentage }) => (
-            <li key={languageName} className="flex items-center gap-2">
-              <span
-                className="h-3 w-3 rounded-full"
-                style={{ backgroundColor: getLanguageColor(languageName) }}
-              />
-              <span className="flex-1">{languageName}</span>
-              <span className="text-muted-foreground">
-                {percentage.toFixed(1)}%
-              </span>
-            </li>
-          ))}
+        {languages.map(({ name, percentage }) => (
+          <li key={name} className="flex items-center gap-2">
+            <span
+              className="h-3 w-3 rounded-full"
+              style={{ backgroundColor: getLanguageColor(name) }}
+            />
+            <span className="flex-1">{name}</span>
+            <span className="text-muted-foreground">
+              {percentage.toFixed(1)}%
+            </span>
+          </li>
+        ))}
       </ul>
-      {languages.length > VISIBLE_COUNT && (
-        <p className="text-xs text-muted-foreground">
-          외 {languages.length - VISIBLE_COUNT}개 언어
-        </p>
-      )}
     </div>
   );
 }

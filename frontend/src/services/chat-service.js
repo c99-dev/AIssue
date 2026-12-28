@@ -1,17 +1,17 @@
 import { request, requestStream } from './api';
 
-const pathOf = (repoId) => `/repositories/${repoId}/chat`;
+const pathOf = (issueId) => `/issues/${issueId}/chat`;
 
-const getMessages = (repoId) => request(pathOf(repoId));
+const getMessages = (issueId) => request(pathOf(issueId));
 
 // 답변을 쓰는 동안 text와 step 이벤트를 onEvent로 넘긴다.
-const ask = (repoId, question, onEvent) =>
+const ask = (issueId, question, onEvent) =>
   requestStream(
-    pathOf(repoId),
+    pathOf(issueId),
     { method: 'POST', body: { question } },
     onEvent,
   );
 
-const reset = (repoId) => request(pathOf(repoId), { method: 'DELETE' });
+const reset = (issueId) => request(pathOf(issueId), { method: 'DELETE' });
 
 export default { getMessages, ask, reset };

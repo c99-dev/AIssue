@@ -20,7 +20,7 @@ export default function OAuthCallback() {
       return;
     }
     login(searchParams.get('code'), searchParams.get('state'))
-      .then(() => navigate('/dashboard', { replace: true }))
+      .then(() => navigate('/issues', { replace: true }))
       .catch(setError);
   }, [login, navigate, searchParams]);
 

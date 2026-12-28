@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Loader2, Trash2 } from 'lucide-react';
+import { Loader2, MessageSquare, Trash2 } from 'lucide-react';
 import { useFetch } from '../../hooks/use-fetch';
 import { cn } from '../../lib/cn';
 import { formatLocation } from '../../lib/format';
+import { describeStep } from '../../lib/step';
 import chatService from '../../services/chat-service';
 import ConfirmDialog from '../confirm-dialog';
+import ExternalLink from '../external-link';
 import MarkdownRenderer from '../markdown-renderer';
-import { ErrorMessage, Loading } from '../state-message';
+import { EmptyState, ErrorMessage, Loading } from '../state-message';
 import { Button } from '../ui/button';
 import {
   Card,
@@ -22,14 +24,23 @@ const MAX_LENGTH = 1000;
 // 맨 아래에서 이만큼 안에 있으면 답변을 따라 내려간다.
 const FOLLOW_DISTANCE = 40;
 
-const describeStep = ({ type, target }) =>
-  type === 'search'
-    ? `코드에서 찾고 있습니다: ${target}`
-    : `코드를 읽고 있습니다: ${target}`;
+// 분석한 이슈만 질문할 수 있다. 답할 때 분석 결과와 같은 커밋의 코드를 쓴다.
+export default function ChatPanel({ issueId, isAnalyzed }) {
+  if (!isAnalyzed) {
+    return (
+      <EmptyState
+        icon={MessageSquare}
+        title="아직 질문할 수 없습니다"
+        description="이슈를 분석하면 결과와 코드에 대해 물어볼 수 있습니다."
+      />
+    );
+  }
+  return <Chat issueId={issueId} />;
+}
 
-export default function ChatPanel({ repoId }) {
+function Chat({ issueId }) {
   const { data, error, loading, reload, setData } = useFetch(
-    useCallback(() => chatService.getMessages(repoId), [repoId]),
+    useCallback(() => chatService.getMessages(issueId), [issueId]),
   );
   const [input, setInput] = useState('');
   // 답변을 받고 있는 질문과 지금까지 받은 내용
@@ -72,19 +83,12 @@ export default function ChatPanel({ repoId }) {
     setPending({
       question,
       answer: '',
-      status: '관련 코드를 찾고 있습니다...',
+      status: '질문을 읽고 있습니다...',
     });
     try {
-      const { answer, sources } = await chatService.ask(
-        repoId,
-        question,
-        handleEvent,
-      );
-      setData((messages) => [
-        ...messages,
-        { role: 'user', content: question },
-        { role: 'assistant', content: answer, sources },
-      ]);
+      await chatService.ask(issueId, question, handleEvent);
+      // 다른 탭을 보다가 돌아와도 맞도록 저장된 대화를 다시 읽는다.
+      await reload();
     } catch (failure) {
       // 실패한 질문은 저장되지 않으므로 다시 보낼 수 있게 되돌린다.
       setInput(question);
@@ -95,7 +99,7 @@ export default function ChatPanel({ repoId }) {
   };
 
   const handleReset = async () => {
-    await chatService.reset(repoId);
+    await chatService.reset(issueId);
     setData(() => []);
   };
 
@@ -106,9 +110,9 @@ export default function ChatPanel({ repoId }) {
     <Card>
       <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5">
-          <CardTitle className="text-xl">저장소 AI 챗봇</CardTitle>
+          <CardTitle>이슈와 코드에 대해 질문하기</CardTitle>
           <CardDescription>
-            저장소의 코드와 문서를 검색해 답하고 근거가 된 파일을 알려 줍니다.
+            분석한 커밋의 코드를 찾아 답하고 근거가 된 파일을 알려 줍니다.
           </CardDescription>
         </div>
         <Button
@@ -132,12 +136,12 @@ export default function ChatPanel({ repoId }) {
           className="flex h-[55dvh] min-h-72 flex-col gap-4 overflow-y-auto rounded-lg bg-muted p-4"
         >
           <Message role="assistant">
-            이 저장소에 대해 물어보세요. 기여 방법, 실행 방법, 특정 기능이
-            구현된 위치 등을 답할 수 있습니다.
+            분석 결과에서 궁금한 점을 물어보세요. 코드가 하는 일, 다른 해결
+            방법, 테스트를 넣을 위치 등을 답할 수 있습니다.
           </Message>
-          {data.map((message, index) => (
+          {data.map((message) => (
             <Message
-              key={message.messageId ?? `new-${index}`}
+              key={message.messageId}
               role={message.role}
               sources={message.sources}
             >
@@ -181,7 +185,7 @@ export default function ChatPanel({ repoId }) {
         open={isResetOpen}
         onClose={() => setIsResetOpen(false)}
         title="대화 초기화"
-        description="이 저장소에서 나눈 대화를 모두 지웁니다."
+        description="이 이슈에서 나눈 대화를 모두 지웁니다."
         confirmLabel="초기화"
         onConfirm={handleReset}
       />
@@ -207,14 +211,9 @@ function Message({ role, sources = [], children }) {
           <ul className="space-y-1">
             {sources.map((source) => (
               <li key={formatLocation(source)}>
-                <a
-                  href={source.githubUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="break-all text-link hover:underline"
-                >
+                <ExternalLink href={source.githubUrl} className="break-all">
                   {formatLocation(source)}
-                </a>
+                </ExternalLink>
               </li>
             ))}
           </ul>

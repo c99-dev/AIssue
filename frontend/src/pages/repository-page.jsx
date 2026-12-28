@@ -1,161 +1,73 @@
-import { useCallback, useState } from 'react';
-import {
-  Link,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from 'react-router-dom';
-import {
-  AlertCircle,
-  ArrowLeft,
-  ExternalLink,
-  GitFork,
-  RefreshCw,
-  Star,
-} from 'lucide-react';
-import ChatPanel from '../components/repository/chat-panel';
-import { Stat } from '../components/repository/repository-card';
-import RepositoryIssues from '../components/repository/repository-issues';
-import RepositoryOverview from '../components/repository/repository-overview';
-import { EmptyState, ErrorMessage, Loading } from '../components/state-message';
-import { Badge } from '../components/ui/badge';
+import { useCallback } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Star } from 'lucide-react';
+import ExternalLink from '../components/external-link';
+import { ContributionPolicy } from '../components/issue/contribution';
+import AvailableIssues from '../components/repository/available-issues';
+import LanguageChart from '../components/repository/language-chart';
+import LicenseInfo from '../components/repository/license-info';
+import { ErrorMessage, Loading } from '../components/state-message';
 import { Button } from '../components/ui/button';
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '../components/ui/tabs';
-import { useAuth } from '../hooks/use-auth';
+import { Card } from '../components/ui/card';
 import { useFetch } from '../hooks/use-fetch';
 import repositoryService from '../services/repository-service';
 
-const STATUS = {
-  completed: { label: '분석 완료', variant: 'success' },
-  analyzing: { label: '분석 중', variant: 'info' },
-  failed: { label: '분석 실패', variant: 'danger' },
-  not_analyzed: { label: '분석 전', variant: 'secondary' },
-};
-const TABS = ['overview', 'issues', 'chatbot'];
-
+// 저장소의 기여 규칙을 확인하고 맡을 이슈를 고르는 화면
 export default function RepositoryPage() {
-  const { repoId } = useParams();
-  const navigate = useNavigate();
-  const { user } = useAuth();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { owner, name } = useParams();
   const {
     data: repository,
     error,
     loading,
     reload,
   } = useFetch(
-    useCallback(() => repositoryService.getDetails(repoId), [repoId]),
+    useCallback(() => repositoryService.getDetails(owner, name), [owner, name]),
   );
-  const [isRequesting, setIsRequesting] = useState(false);
-  const [requestError, setRequestError] = useState(null);
-
-  const requestedTab = searchParams.get('tab');
-  const tab = TABS.includes(requestedTab) ? requestedTab : 'overview';
-
-  const handleReanalyze = async () => {
-    setIsRequesting(true);
-    setRequestError(null);
-    try {
-      await repositoryService.analyze(repository.htmlUrl);
-      navigate('/dashboard');
-    } catch (failure) {
-      setRequestError(failure.message);
-      setIsRequesting(false);
-    }
-  };
 
   if (loading) return <Loading message="저장소를 불러오는 중..." />;
   if (error) return <ErrorMessage error={error} onRetry={reload} />;
 
-  const status = STATUS[repository.analysisStatus];
-  const isAnalyzing = repository.analysisStatus === 'analyzing';
-
   return (
     <div className="space-y-6">
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" className="shrink-0" asChild>
-            <Link to="/repositories" aria-label="저장소 목록으로">
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-          </Button>
-          <h1 className="min-w-0 text-xl font-bold break-all md:text-2xl">
-            {repository.fullName}
-          </h1>
-          <Badge variant={status.variant}>{status.label}</Badge>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-          <Stat icon={Star} label="스타" value={repository.star} />
-          <Stat icon={GitFork} label="포크" value={repository.fork} />
-          <Stat
-            icon={AlertCircle}
-            label="열린 이슈"
-            value={repository.issueTotalCount}
-          />
-          <a
-            href={repository.htmlUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-1 hover:text-foreground"
-          >
-            GitHub에서 보기
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
-          {/* 새 커밋을 분석하는 데 비용이 들어 운영자만 요청할 수 있다. */}
-          {user.isOwner && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1"
-              disabled={isRequesting || isAnalyzing}
-              onClick={handleReanalyze}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              최신 코드로 다시 분석
-            </Button>
-          )}
-        </div>
-        {requestError && (
-          <p role="alert" className="text-sm text-destructive">
-            {requestError}
+      <div className="flex items-start gap-2">
+        <Button variant="ghost" size="icon" className="shrink-0" asChild>
+          <Link to="/issues" aria-label="이슈 분석으로">
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+        </Button>
+        <div className="min-w-0 space-y-2 pt-1.5">
+          <h1 className="text-xl font-bold break-all">{repository.fullName}</h1>
+          {repository.description && <p>{repository.description}</p>}
+          <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted-foreground">
+            <span className="flex items-center gap-1">
+              <Star className="h-4 w-4" aria-hidden />
+              <span className="sr-only">스타</span>
+              {repository.star.toLocaleString()}
+            </span>
+            <ExternalLink href={repository.htmlUrl}>
+              GitHub에서 보기
+            </ExternalLink>
           </p>
-        )}
+        </div>
       </div>
 
-      <Tabs
-        value={tab}
-        onValueChange={(value) =>
-          setSearchParams({ tab: value }, { replace: true })
-        }
-      >
-        <TabsList>
-          <TabsTrigger value="overview">개요</TabsTrigger>
-          <TabsTrigger value="issues">이슈 목록</TabsTrigger>
-          <TabsTrigger value="chatbot">AI 챗봇</TabsTrigger>
-        </TabsList>
-        <TabsContent value="overview">
-          <RepositoryOverview repository={repository} />
-        </TabsContent>
-        <TabsContent value="issues">
-          <RepositoryIssues repoId={repoId} />
-        </TabsContent>
-        <TabsContent value="chatbot">
-          {repository.lastAnalyzedAt ? (
-            <ChatPanel repoId={repository.repoId} />
-          ) : (
-            <EmptyState
-              icon={AlertCircle}
-              title="아직 질문할 수 없습니다"
-              description="저장소 분석이 끝나면 코드와 문서를 바탕으로 답합니다."
-            />
-          )}
-        </TabsContent>
-      </Tabs>
+      <Card className="p-4 md:p-6">
+        <ContributionPolicy check={repository.policy} />
+      </Card>
+
+      <div className="grid items-start gap-8 md:grid-cols-[1fr_18rem]">
+        <AvailableIssues owner={owner} name={name} />
+        <aside className="space-y-6">
+          <section className="space-y-3">
+            <h2 className="font-semibold">사용 언어</h2>
+            <LanguageChart languages={repository.languages} />
+          </section>
+          <section className="space-y-3">
+            <h2 className="font-semibold">라이선스</h2>
+            <LicenseInfo license={repository.license} />
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }

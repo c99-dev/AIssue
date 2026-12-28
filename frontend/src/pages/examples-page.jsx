@@ -22,7 +22,7 @@ export default function ExamplesPage() {
         <EmptyState
           icon={Sparkles}
           title="아직 공개한 예시가 없습니다"
-          description="로그인하면 관심 있는 저장소를 직접 분석할 수 있습니다."
+          description="로그인하면 관심 있는 이슈를 직접 분석할 수 있습니다."
         />
       )}
       <ul className="space-y-4">

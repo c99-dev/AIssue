@@ -1,5 +1,6 @@
 import { formatDateTime } from '../../lib/format';
 import MarkdownRenderer from '../markdown-renderer';
+import { Badge } from '../ui/badge';
 import { Card } from '../ui/card';
 import { IssueLabels } from './issue-labels';
 
@@ -22,20 +23,17 @@ export default function IssueContent({ issue }) {
 }
 
 function Comments({ comments }) {
-  if (!comments) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        GitHub에서 댓글을 불러오지 못했습니다.
-      </p>
-    );
-  }
   return (
     <>
       <h2 className="text-sm font-medium">댓글 {comments.length}개</h2>
       {comments.map((comment) => (
         <article key={comment.commentId} className="rounded-lg border">
           <div className="border-b bg-muted/50 px-4 py-2">
-            <Author name={comment.author} createdAt={comment.createdAt} />
+            <Author
+              name={comment.author}
+              createdAt={comment.createdAt}
+              isMaintainer={comment.isMaintainer}
+            />
           </div>
           <div className="p-4">
             <MarkdownRenderer>{comment.body}</MarkdownRenderer>
@@ -46,10 +44,11 @@ function Comments({ comments }) {
   );
 }
 
-function Author({ name, createdAt }) {
+function Author({ name, createdAt, isMaintainer }) {
   return (
     <p className="flex flex-wrap items-center gap-x-2 text-sm">
       <span className="font-medium">{name ?? '알 수 없는 사용자'}</span>
+      {isMaintainer && <Badge variant="info">관리자</Badge>}
       <time dateTime={createdAt} className="text-muted-foreground">
         {formatDateTime(createdAt)}
       </time>

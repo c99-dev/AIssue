@@ -1,38 +1,19 @@
 import { request } from './api';
 
-const analyze = (repoUrl) =>
-  request('/repositories/analyze', { method: 'POST', body: { repoUrl } });
+const pathOf = (owner, name) => `/repositories/${owner}/${name}`;
 
-const getStatus = (repoId) => request(`/repositories/${repoId}/status`);
+const getDetails = (owner, name) => request(pathOf(owner, name));
 
-// 분석 중이거나 최근에 실패한 저장소
-const getInProgress = () => request('/repositories/analyzing');
-
-const getNewlyAnalyzed = () => request('/repositories/newly-analyzed');
-
-const getTracked = () => request('/repositories/tracked');
-
-const getDetails = (repoId) => request(`/repositories/${repoId}`);
-
-const getIssues = (repoId) => request(`/repositories/${repoId}/issues`);
-
-const updateFavorite = (repoId, isFavorite) =>
-  request(`/repositories/tracked/${repoId}/favorite`, {
-    method: 'PATCH',
-    body: { isFavorite },
+// 담당자도 연결된 PR도 없는 열린 이슈를 한 쪽씩 돌려준다.
+async function getAvailableIssues(owner, name, { isBeginner, cursor }) {
+  const query = new URLSearchParams({
+    ...(isBeginner && { beginner: 'true' }),
+    ...(cursor && { cursor }),
   });
+  const { issues, nextCursor } = await request(
+    `${pathOf(owner, name)}/issues?${query}`,
+  );
+  return { items: issues, nextCursor };
+}
 
-const remove = (repoId) =>
-  request(`/repositories/tracked/${repoId}`, { method: 'DELETE' });
-
-export default {
-  analyze,
-  getStatus,
-  getInProgress,
-  getNewlyAnalyzed,
-  getTracked,
-  getDetails,
-  getIssues,
-  updateFavorite,
-  remove,
-};
+export default { getDetails, getAvailableIssues };

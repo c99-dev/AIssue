@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Github, LogOut, Menu, User, X } from 'lucide-react';
-import { getAccountMenu, MAIN_MENU } from './navigation';
 import { useAuth } from '../../hooks/use-auth';
 import { cn } from '../../lib/cn';
 import Avatar from '../avatar';
@@ -15,18 +14,28 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu';
 
-const HOME_MENU = [
-  { href: '/examples', label: '예시 분석' },
-  { href: '/#features', label: '기능' },
-  { href: '/#guide', label: '이용 안내' },
+const VISITOR_MENU = [
+  { path: '/examples', label: '예시 분석' },
+  { path: '/#features', label: '기능' },
+  { path: '/#guide', label: '이용 안내' },
 ];
+const USER_MENU = [
+  { path: '/issues', label: '이슈 분석' },
+  { path: '/examples', label: '예시 분석' },
+];
+const OWNER_MENU = [...USER_MENU, { path: '/ai-usage', label: 'AI 사용량' }];
+
+function getMenu(user) {
+  if (!user) return VISITOR_MENU;
+  return user.isOwner ? OWNER_MENU : USER_MENU;
+}
 
 export default function Navbar() {
   const { user } = useAuth();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
 
-  const closeMenu = () => setIsMenuOpen(false);
+  const menu = getMenu(user);
 
   return (
     <header className="sticky top-0 z-50 w-full bg-background/95 backdrop-blur">
@@ -37,15 +46,16 @@ export default function Navbar() {
         >
           AIssue
         </Link>
-        {!user && (
-          <nav className="hidden gap-6 text-sm text-muted-foreground md:flex">
-            {HOME_MENU.map(({ href, label }) => (
-              <Link key={href} to={href} className="hover:text-foreground">
-                {label}
-              </Link>
-            ))}
-          </nav>
-        )}
+        <nav
+          aria-label="주 메뉴"
+          className="hidden gap-6 text-sm text-muted-foreground md:flex"
+        >
+          {menu.map(({ path, label }) => (
+            <MenuLink key={path} to={path} className="hover:text-foreground">
+              {label}
+            </MenuLink>
+          ))}
+        </nav>
 
         <div className="ml-auto flex items-center gap-2">
           <ModeToggle />
@@ -78,35 +88,16 @@ export default function Navbar() {
 
       {isMenuOpen && (
         <nav aria-label="모바일 메뉴" className="border-b p-2 md:hidden">
-          {user
-            ? [...MAIN_MENU, ...getAccountMenu(user)].map(
-                ({ path, icon: Icon, label }) => (
-                  <NavLink
-                    key={path}
-                    to={path}
-                    onClick={closeMenu}
-                    className={({ isActive }) =>
-                      cn(
-                        'flex h-11 items-center gap-3 rounded-md px-3 text-sm font-medium',
-                        isActive && 'bg-secondary',
-                      )
-                    }
-                  >
-                    <Icon className="h-4 w-4" />
-                    {label}
-                  </NavLink>
-                ),
-              )
-            : HOME_MENU.map(({ href, label }) => (
-                <Link
-                  key={href}
-                  to={href}
-                  onClick={closeMenu}
-                  className="flex h-11 items-center px-3 text-sm font-medium"
-                >
-                  {label}
-                </Link>
-              ))}
+          {menu.map(({ path, label }) => (
+            <MenuLink
+              key={path}
+              to={path}
+              onClick={() => setIsMenuOpen(false)}
+              className="flex h-11 items-center rounded-md px-3 text-sm font-medium"
+            >
+              {label}
+            </MenuLink>
+          ))}
         </nav>
       )}
 
@@ -115,6 +106,21 @@ export default function Navbar() {
         onClose={() => setIsLogoutOpen(false)}
       />
     </header>
+  );
+}
+
+// 같은 화면의 #항목으로 가는 링크는 지금 보는 메뉴로 표시하지 않는다.
+function MenuLink({ className, ...props }) {
+  return (
+    <NavLink
+      className={({ isActive }) =>
+        cn(
+          className,
+          isActive && !props.to.includes('#') && 'font-medium text-foreground',
+        )
+      }
+      {...props}
+    />
   );
 }
 
@@ -132,8 +138,8 @@ function ProfileMenu({ user, onLogout }) {
           <p className="truncate text-sm font-medium">@{user.username}</p>
         </div>
         <DropdownMenuItem asChild>
-          <Link to="/profile">
-            <User className="h-4 w-4" />내 프로필
+          <Link to="/account">
+            <User className="h-4 w-4" />내 계정
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem className="text-destructive" onClick={onLogout}>

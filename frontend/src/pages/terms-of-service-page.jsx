@@ -3,7 +3,7 @@ import PolicyLayout from '../components/layout/policy-layout';
 const SECTIONS = [
   {
     heading: '1. 서비스 내용',
-    text: 'GitHub 공개 저장소를 분석해 README 요약, 이슈 분석, 저장소 질의응답을 제공합니다. 포트폴리오로 공개한 무료 서비스이며 결제 기능은 없습니다.',
+    text: 'GitHub 공개 저장소의 이슈에 기여할 수 있는지 확인하고, 관련 코드를 찾아 분석과 질의응답을 제공합니다. 포트폴리오로 공개한 무료 서비스이며 결제 기능은 없습니다.',
   },
   {
     heading: '2. 사용 한도',
@@ -11,7 +11,7 @@ const SECTIONS = [
   },
   {
     heading: '3. AI 결과 이용',
-    text: '분석 결과와 답변은 AI가 만든 참고 자료이며 틀릴 수 있습니다. 코드에 적용하기 전에 직접 확인해 주세요.',
+    text: '분석 결과와 답변은 AI가 만든 참고 자료이며 틀릴 수 있습니다. 코드에 적용하기 전에 직접 확인하고, 기여할 때는 해당 프로젝트의 AI 사용 규칙을 따라 주세요.',
   },
   {
     heading: '4. 저장소의 권리',
@@ -35,7 +35,7 @@ export default function TermsOfServicePage() {
   return (
     <PolicyLayout
       title="서비스 약관"
-      updatedAt="2026년 12월 28일"
+      updatedAt="2026년 12월 29일"
       intro="AIssue를 이용할 때 적용되는 내용입니다."
       sections={SECTIONS}
     />

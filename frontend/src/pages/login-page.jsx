@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Github } from 'lucide-react';
-import PublicLayout from '../components/layout/public-layout';
+import PageLayout from '../components/layout/page-layout';
 import { Button } from '../components/ui/button';
 import {
   Card,
@@ -13,7 +13,7 @@ import authService from '../services/auth-service';
 
 export default function LoginPage() {
   return (
-    <PublicLayout className="flex items-center justify-center bg-gradient-to-b from-purple-50 to-white p-4 dark:from-gray-900 dark:to-gray-800">
+    <PageLayout className="flex items-center justify-center bg-gradient-to-b from-purple-50 to-white p-4 dark:from-gray-900 dark:to-gray-800">
       <Card className="w-full max-w-md text-center">
         <CardHeader>
           <CardTitle className="text-2xl">로그인</CardTitle>
@@ -47,6 +47,6 @@ export default function LoginPage() {
           </p>
         </CardContent>
       </Card>
-    </PublicLayout>
+    </PageLayout>
   );
 }

@@ -6,20 +6,17 @@ const SECTIONS = [
   { key: 'limitations', title: '제한 사항', variant: 'danger' },
 ];
 
-export default function LicenseInfo({ license, fileUrl }) {
+export default function LicenseInfo({ license }) {
   if (!license) {
     return (
       <p className="text-sm text-muted-foreground">
-        {fileUrl
-          ? '라이선스 종류를 확인하지 못했습니다. '
-          : '라이선스 파일이 없습니다. 사용하기 전에 저작권자에게 확인하세요.'}
-        {fileUrl && <LicenseLink href={fileUrl} />}
+        라이선스를 확인하지 못했습니다. 코드를 쓰기 전에 저장소에서 확인하세요.
       </p>
     );
   }
 
   return (
-    <div className="space-y-3 rounded-md border bg-muted/30 p-3 text-xs">
+    <div className="space-y-3 text-xs">
       <Badge variant="info" className="whitespace-normal">
         {license.name}
       </Badge>
@@ -27,7 +24,7 @@ export default function LicenseInfo({ license, fileUrl }) {
       {SECTIONS.filter(({ key }) => license[key].length > 0).map(
         ({ key, title, variant }) => (
           <div key={key}>
-            <h4 className="mb-1 font-medium">{title}</h4>
+            <h3 className="mb-1 font-medium">{title}</h3>
             <div className="flex flex-wrap gap-1">
               {license[key].map((item) => (
                 <Badge key={item} variant={variant}>
@@ -38,20 +35,6 @@ export default function LicenseInfo({ license, fileUrl }) {
           </div>
         ),
       )}
-      {fileUrl && <LicenseLink href={fileUrl} />}
     </div>
-  );
-}
-
-function LicenseLink({ href }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="text-link hover:underline"
-    >
-      라이선스 원문 보기
-    </a>
   );
 }

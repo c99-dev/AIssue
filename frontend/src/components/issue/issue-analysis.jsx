@@ -1,182 +1,129 @@
 import { useState } from 'react';
-import { Code, FileText, Loader2, Search, Sparkles } from 'lucide-react';
+import { RefreshCw, Sparkles } from 'lucide-react';
+import { useAuth } from '../../hooks/use-auth';
 import issueService from '../../services/issue-service';
-import { formatDateTime, formatLocation } from '../../lib/format';
-import { getCodeLanguage } from '../../lib/language';
-import MarkdownRenderer from '../markdown-renderer';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import UsageText from '../usage/usage-text';
+import AnalysisResult from './analysis-result';
+import StepList from './step-list';
 
-// 분석에는 사용량이 들기 때문에 화면을 열 때가 아니라 버튼을 눌렀을 때 시작한다.
+const STALE_REASONS = {
+  issue: '분석한 뒤로 이슈나 댓글이 바뀌었습니다.',
+  code: '분석에 나온 파일이 그 뒤로 바뀌었습니다.',
+};
+
+// 비용이 드는 일이라 화면을 열 때가 아니라 버튼을 눌렀을 때 분석한다.
 export default function IssueAnalysis({ issue, onAnalyzed }) {
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  // 분석하는 동안 AI가 살펴본 과정. 분석하는 중이 아니면 null이다.
+  const [steps, setSteps] = useState(null);
   const [error, setError] = useState(null);
 
-  const handleAnalyze = async () => {
-    setIsAnalyzing(true);
+  const start = async (isRedo) => {
+    setSteps([]);
     setError(null);
     try {
-      onAnalyzed(
-        await issueService.analyze(issue.repoId, issue.githubIssueNumber),
+      const analysis = await issueService.analyze(
+        issue.issueId,
+        { isRedo },
+        ({ type, stage, step }) =>
+          setSteps((previous) => [
+            ...previous,
+            type === 'progress' ? { type: stage } : step,
+          ]),
       );
+      onAnalyzed(analysis);
     } catch (failure) {
       setError(failure.message);
     } finally {
-      setIsAnalyzing(false);
+      setSteps(null);
     }
   };
 
-  if (issue.analysis) return <AnalysisResult analysis={issue.analysis} />;
+  if (steps) return <Running steps={steps} />;
 
+  const errorMessage = error && (
+    <p role="alert" className="text-sm text-destructive">
+      {error}
+    </p>
+  );
+  if (issue.analysis) {
+    return (
+      <div className="space-y-4">
+        <Redo issue={issue} onStart={() => start(true)}>
+          {errorMessage}
+        </Redo>
+        <AnalysisResult analysis={issue.analysis} />
+      </div>
+    );
+  }
   return (
     <Card className="flex flex-col items-center gap-4 p-8 text-center">
-      <p className="text-sm text-muted-foreground">
-        AI가 저장소에서 관련 코드를 찾아 읽고 원인과 해결 방향을 정리합니다.
-      </p>
-      <Button className="gap-2" onClick={handleAnalyze} disabled={isAnalyzing}>
-        {isAnalyzing ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <Sparkles className="h-4 w-4" />
-        )}
-        {isAnalyzing ? '코드를 찾아 읽고 있습니다...' : 'AI 분석 시작'}
-      </Button>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
+      {issue.analysisBlock ? (
+        <p>{issue.analysisBlock}</p>
+      ) : (
+        <>
+          <p className="max-w-[60ch] text-sm text-muted-foreground">
+            {issue.isAnalyzing
+              ? '다른 화면에서 이 이슈를 분석하고 있습니다. 횟수를 쓰지 않고 함께 볼 수 있습니다.'
+              : 'AI가 저장소에서 관련 코드를 찾아 읽고 원인과 고칠 곳, 수정안을 정리합니다. 보통 1분 안에 끝납니다.'}
+          </p>
+          <Button className="gap-2" onClick={() => start(false)}>
+            <Sparkles className="h-4 w-4" />
+            {issue.isAnalyzing ? '분석 과정 보기' : 'AI 분석 시작'}
+          </Button>
+          {errorMessage}
+          <UsageText kind="issue_analysis" />
+        </>
       )}
-      <UsageText kind="issue_analysis" />
     </Card>
   );
 }
 
-function AnalysisResult({ analysis }) {
+function Running({ steps }) {
   return (
-    <Card className="space-y-8 p-4 md:p-6">
-      <Section title="요약">
-        <MarkdownRenderer>{analysis.summary}</MarkdownRenderer>
-      </Section>
-      <Section title="관련 파일">
-        {analysis.relatedFiles.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            관련 파일을 찾지 못했습니다.
-          </p>
-        )}
-        <ul className="space-y-2">
-          {analysis.relatedFiles.map(({ path, reason, githubUrl }) => (
-            <li
-              key={path}
-              className="flex items-start gap-2 rounded-md border bg-muted/30 p-2 text-sm"
-            >
-              <Code className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-              <div className="min-w-0">
-                <FileLink href={githubUrl}>{path}</FileLink>
-                {reason && <p className="text-muted-foreground">{reason}</p>}
-              </div>
-            </li>
-          ))}
-        </ul>
-      </Section>
-      <Section title="관련 코드">
-        {analysis.codeSnippets.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            관련 코드를 찾지 못했습니다.
-          </p>
-        )}
-        <div className="space-y-6">
-          {analysis.codeSnippets.map((snippet) => (
-            <Snippet
-              key={`${snippet.path}:${snippet.startLine}`}
-              snippet={snippet}
-            />
-          ))}
-        </div>
-      </Section>
-      <Section title="해결 제안">
-        <MarkdownRenderer>{analysis.solution}</MarkdownRenderer>
-      </Section>
-      {analysis.steps.length > 0 && <Steps steps={analysis.steps} />}
-      <p className="border-t pt-4 text-xs text-muted-foreground">
-        {formatDateTime(analysis.analyzedAt)}에 커밋{' '}
-        {analysis.commitSha.slice(0, 7)} 기준으로 분석했습니다. AI가 만든
-        내용이므로 코드를 직접 확인하세요.
-      </p>
-    </Card>
-  );
-}
-
-function Snippet({ snippet }) {
-  // 코드 안에 ```가 있어도 블록이 끊기지 않게 더 긴 구분자를 쓴다.
-  const longest = Math.max(
-    2,
-    ...(snippet.code.match(/`+/g) ?? []).map((s) => s.length),
-  );
-  const fence = '`'.repeat(longest + 1);
-
-  return (
-    <div>
-      <p className="text-sm">
-        <FileLink href={snippet.githubUrl}>{formatLocation(snippet)}</FileLink>
-      </p>
-      <div className="[&_pre]:max-h-96">
-        <MarkdownRenderer>
-          {`${fence}${getCodeLanguage(snippet.path)}\n${snippet.code}\n${fence}`}
-        </MarkdownRenderer>
+    <Card className="space-y-4 p-4 md:p-6" aria-live="polite">
+      <div>
+        <h2 className="font-semibold">분석하고 있습니다</h2>
+        <p className="text-sm text-muted-foreground">
+          화면을 닫아도 끝까지 분석하며, 끝나면 이 이슈에서 볼 수 있습니다.
+        </p>
       </div>
-      {snippet.explanation && (
-        <div className="text-muted-foreground">
-          <MarkdownRenderer>{snippet.explanation}</MarkdownRenderer>
-        </div>
+      <StepList steps={[{ type: 'start' }, ...steps]} isRunning />
+    </Card>
+  );
+}
+
+// 분석한 뒤에 바뀐 것이 있으면 알린다. 바뀐 것이 없으면 운영자만 다시 분석할 수 있다.
+function Redo({ issue, onStart, children }) {
+  const { user } = useAuth();
+  const { staleReasons, isExample } = issue.analysis;
+  const isStale = staleReasons.length > 0;
+  const canRedo =
+    !issue.analysisBlock && (user.isOwner || (isStale && !isExample));
+  if (!isStale && !canRedo) return children;
+
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border bg-muted/50 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+      <div className="space-y-1">
+        {staleReasons.map((reason) => (
+          <p key={reason}>{STALE_REASONS[reason]}</p>
+        ))}
+        {!isStale && <p>분석한 뒤로 바뀐 것이 없습니다.</p>}
+        {children}
+        {canRedo && <UsageText kind="issue_analysis" />}
+      </div>
+      {canRedo && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="shrink-0 gap-2 self-start"
+          onClick={onStart}
+        >
+          <RefreshCw className="h-4 w-4" />
+          다시 분석
+        </Button>
       )}
     </div>
-  );
-}
-
-// 결론만 보고는 믿을 수 있는지 알기 어려워 무엇을 찾고 읽었는지 함께 보여 준다.
-function Steps({ steps }) {
-  return (
-    <details className="text-sm">
-      <summary className="cursor-pointer font-medium">
-        AI가 살펴본 과정 ({steps.length}단계)
-      </summary>
-      <ol className="mt-3 space-y-2 text-muted-foreground">
-        {steps.map(({ type, target }, index) => {
-          const Icon = type === 'search' ? Search : FileText;
-          return (
-            // 같은 파일을 두 번 읽을 수 있어 순서를 key로 쓴다.
-            <li key={index} className="flex items-start gap-2">
-              <Icon className="mt-0.5 h-4 w-4 shrink-0" />
-              <span className="min-w-0 break-words">
-                {type === 'search' ? '검색' : '읽기'}: {target}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </details>
-  );
-}
-
-function Section({ title, children }) {
-  return (
-    <section>
-      <h2 className="mb-3 font-medium">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-function FileLink({ href, children }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="min-w-0 break-all text-link hover:underline"
-    >
-      {children}
-    </a>
   );
 }

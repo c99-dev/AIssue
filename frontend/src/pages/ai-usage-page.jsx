@@ -22,11 +22,13 @@ import adminService from '../services/admin-service';
 
 const PERIODS = [7, 30, 90];
 const FEATURES = {
+  issue_analysis: '이슈 분석',
+  chat: '질문',
+  policy: '기여 규칙 확인',
+  // 저장소를 미리 분석하던 이전 버전의 기록
   indexing: '저장소 임베딩',
   readme_summary: 'README 요약',
   translation: '설명 번역',
-  issue_analysis: '이슈 분석',
-  chat: '챗봇',
   code_search: '코드 검색',
 };
 
@@ -59,9 +61,9 @@ export default function AiUsagePage() {
       {error && <ErrorMessage error={error} onRetry={reload} />}
       {data && !error && <Usage usage={data} days={days} />}
       <p className="text-xs text-muted-foreground">
-        AI 응답에 적힌 토큰 수와 2026년 12월 28일의 공식 가격으로
-        계산했습니다. 1달러를 {count(WON_PER_USD)}원으로 어림한 값이라 실제
-        청구액과 다를 수 있습니다.
+        AI 응답에 적힌 토큰 수와 2026년 12월 28일의 공식 가격으로 계산했습니다.
+        1달러를 {count(WON_PER_USD)}원으로 어림한 값이라 실제 청구액과 다를 수
+        있습니다.
       </p>
     </div>
   );
@@ -73,7 +75,7 @@ function Usage({ usage: { total, byDay, byFeature, recentTasks }, days }) {
       <EmptyState
         icon={Activity}
         title={`최근 ${days}일 동안 AI를 부르지 않았습니다`}
-        description="저장소나 이슈를 분석하면 여기에 기록됩니다."
+        description="이슈를 분석하면 여기에 기록됩니다."
       />
     );
   }

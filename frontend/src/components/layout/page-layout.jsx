@@ -2,8 +2,8 @@ import { cn } from '../../lib/cn';
 import Footer from './footer';
 import Navbar from './navbar';
 
-// 로그인하지 않아도 볼 수 있는 화면의 공통 틀
-export default function PublicLayout({ className, children }) {
+// 모든 화면의 공통 틀
+export default function PageLayout({ className, children }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <Navbar />

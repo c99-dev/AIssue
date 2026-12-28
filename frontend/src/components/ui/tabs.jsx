@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { Activity, createContext, useContext } from 'react';
 import { cn } from '../../lib/cn';
 
 const TabsContext = createContext(null);
@@ -47,6 +47,10 @@ export function TabsTrigger({ value, className, ...props }) {
 
 export function TabsContent({ value, className, ...props }) {
   const tabs = useContext(TabsContext);
-  if (tabs.value !== value) return null;
-  return <div role="tabpanel" className={cn('mt-4', className)} {...props} />;
+  // 다른 탭을 보는 동안에도 진행 중인 분석과 답변의 상태를 남겨 둔다.
+  return (
+    <Activity mode={tabs.value === value ? 'visible' : 'hidden'}>
+      <div role="tabpanel" className={cn('mt-4', className)} {...props} />
+    </Activity>
+  );
 }

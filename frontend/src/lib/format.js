@@ -32,9 +32,3 @@ export function formatWon(usd) {
 export function formatSeconds(milliseconds) {
   return `${(milliseconds / 1000).toFixed(1)}초`;
 }
-
-export function formatRemaining(value) {
-  if (!value) return '남은 시간 계산 중';
-  const minutes = Math.ceil((new Date(value) - Date.now()) / 60_000);
-  return minutes > 1 ? `약 ${minutes}분 남음` : '곧 완료';
-}
