@@ -3,7 +3,6 @@
 import hashlib
 import sqlite3
 import threading
-from concurrent.futures import ThreadPoolExecutor
 from copy import copy
 from pathlib import Path
 
@@ -14,27 +13,24 @@ from app.core.config import Config
 from app.usage.ai_task import AiTask, Feature
 from app.usage.usage_store import UsageStore
 
-TASK = AiTask(Feature.CODE_SEARCH)
+TASK = AiTask(Feature.ISSUE_ANALYSIS)
 
 
 class CachedGemini(GeminiClient):
-    """임베딩과 검색 문장을 저장한다. 도구를 쓰는 대화는 저장하지 않는다.
+    """임베딩과 짧은 생성 결과를 저장한다. 도구를 쓰는 대화는 저장하지 않는다.
 
-    문항마다 커밋이 달라도 코드는 대부분 같다. 여러 문항이 같은 코드를 동시에 요청하지
-    않도록 embed는 없는 것을 모아 두기만 하고, embed_missing이 한 번씩 호출한다. 그
-    뒤에 처음 보는 글은 바로 임베딩한다.
+    offline이면 API를 부르지 않고 없는 결과의 분량만 센다.
     """
 
     def __init__(self, config: Config, path: Path, *, offline: bool):
         super().__init__(config, UsageStore(path.with_name("usage.db")))
         self._offline = offline
-        self._is_collecting = True
         self._lock = threading.Lock()
         self._db = sqlite3.connect(path, check_same_thread=False)
         self._db.execute(
             "CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value BLOB)"
         )
-        self.missing: dict[str, str] = {}
+        self._missing: dict[str, int] = {}
 
     def with_usage(self, usage) -> "CachedGemini":
         """저장한 결과는 함께 쓰고 사용량만 따로 세는 클라이언트를 만든다."""
@@ -42,49 +38,36 @@ class CachedGemini(GeminiClient):
         gemini._usage = usage
         return gemini
 
-    def embed(self, texts, task=TASK, task_type=None, *, attempts=0):
+    def describe_missing(self) -> str:
+        characters = sum(self._missing.values())
+        return f"새로 부를 글 {len(self._missing):,}개, {characters:,}자"
+
+    def embed(self, texts, task=TASK):
         dimension = self._config.embedding_dimension
-        vectors = []
-        for text in texts:
-            key = _key(self._config.embedding_model, dimension, text)
-            value = self._get(key)
-            if value is None and self._is_collecting:
-                self.missing[key] = text
-                vectors.append(np.ones(dimension, dtype=np.float32))
-                continue
-            if value is None:
-                value = self._embed_and_put([(key, text)], task)[0]
-            vectors.append(np.frombuffer(value, dtype=np.float32))
-        return vectors
-
-    def embed_missing(self) -> None:
-        items = list(self.missing.items())
-        size = self._config.embedding_batch_size
-        batches = [items[start : start + size] for start in range(0, len(items), size)]
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            for done, _ in enumerate(
-                executor.map(self._embed_and_put, batches), start=1
-            ):
-                if done % 20 == 0 or done == len(batches):
-                    print(f"임베딩 {done}/{len(batches)}", flush=True)
-        self.missing.clear()
-        self._is_collecting = False
-
-    def _embed_and_put(
-        self, items: list[tuple[str, str]], task: AiTask = TASK
-    ) -> list[bytes]:
-        vectors = super().embed([text for _, text in items], task)
-        values = [np.asarray(vector, dtype=np.float32).tobytes() for vector in vectors]
-        for (key, _), value in zip(items, values, strict=True):
-            self._put(key, value)
-        return values
+        keys = [_key(self._config.embedding_model, dimension, text) for text in texts]
+        values = [self._get(key) for key in keys]
+        missing = [index for index, value in enumerate(values) if value is None]
+        if missing and self._offline:
+            self._missing |= {keys[index]: len(texts[index]) for index in missing}
+        elif missing:
+            created = super().embed([texts[index] for index in missing], task)
+            for index, vector in zip(missing, created, strict=True):
+                values[index] = np.asarray(vector, dtype=np.float32).tobytes()
+                self._put(keys[index], values[index])
+        return [
+            np.ones(dimension, dtype=np.float32)
+            if value is None
+            else np.frombuffer(value, dtype=np.float32)
+            for value in values
+        ]
 
     def generate(self, prompt, task, **options):
         key = _key(self._config.llm_model, prompt)
         value = self._get(key)
+        if value is None and self._offline:
+            self._missing[key] = len(prompt)
+            return '{"query": "-"}'
         if value is None:
-            if self._offline:
-                return '{"query": "-"}'
             value = super().generate(prompt, task, **options)
             self._put(key, value)
         return value

@@ -1,158 +1,94 @@
-"""이슈 내용으로 검색했을 때 실제로 고친 파일이 상위에 나오는지 잰다.
+"""이슈로 검색했을 때 실제로 고친 코드가 나오는지, 후보를 몇 개까지 임베딩해야 하는지 잰다.
 
-실행: python -m evaluation.evaluate_search --estimate   호출할 분량만 확인한다
-      python -m evaluation.evaluate_search              측정하고 search_results.json에 저장한다
+실행: python -m evaluation.evaluate_search small --candidates  낱말 후보만 잰다(API를 부르지 않는다)
+      python -m evaluation.evaluate_search small --estimate    새로 임베딩할 분량을 확인한다
+      python -m evaluation.evaluate_search small               후보 수마다 검색 결과 상위 5개를 잰다
 
-이슈마다 PR이 고치기 전 커밋의 코드를 검색하므로 정답이 코드에 섞이지 않는다.
-모두 같은 파일, 같은 모델, 같은 검색 문장을 쓴다.
-- legacy: 2025년 방식. 코드만 임베딩하고 질의의 기호를 지운다
-- vector: 파일 경로와 코드를 함께 임베딩하고 질의를 그대로 쓴다
-- keyword: 식별자를 나눠 찾는 BM25 검색
-- hybrid-full: vector와 keyword의 순위를 합친다
-- hybrid: hybrid-full에서 테스트와 예제를 임베딩하지 않는다. 서비스에서 쓰는 방식이다
+세트는 small과 large가 있다. (build_dataset.py) 이슈마다 PR이 고치기 전 커밋의 코드를
+검색하므로 정답이 코드에 섞이지 않는다.
 """
 
 import argparse
 import json
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import replace
 from datetime import date
+from functools import partial
 from pathlib import Path
 
-import faiss
-import numpy as np
 from dotenv import load_dotenv
 
-from app.clients.gemini_client import GeminiClient
 from app.core.config import Config
-from app.generation.issue_analyzer import search_query
-from app.indexing.source_loader import SourceLoader
-from app.search.code_chunk import CodeChunk, split_supporting
-from app.search.code_index import CodeIndex
-from app.search.embedder import CodeEmbedder, normalize
-from app.search.keyword_index import KeywordIndex
+from app.generation.code_tools import SEARCH_RESULTS
+from app.generation.issue_analyzer import find_code, search_query
+from app.search.code_search import CodeSearch
+from app.search.embedder import CodeEmbedder
+from app.search.vector_store import VectorStore
+from app.source.code_snapshot import CodeSnapshot
 from evaluation.cached_gemini import TASK, CachedGemini
-from evaluation.cases import Case, checkout, load_cases
-from evaluation.legacy import CharacterSplitter, preprocess
+from evaluation.cases import Case, SnapshotBuilder, load_cases, load_changes, select
+from evaluation.judging import changes_of, judge_chunks, summarize
 
-RESULTS = Path(__file__).with_name("search_results.json")
-MODES = ("legacy", "vector", "keyword", "hybrid-full", "hybrid")
-LEGACY_OVERLAP = 500
-FILE_RANKS = (1, 3, 5)
+CANDIDATES = (30, 50, 100, 200)
+ALL = 1_000_000
 
 
-class Evaluator:
-    def __init__(self, config: Config, gemini: GeminiClient, cache: Path):
-        self._gemini = gemini
-        self._cache = cache
-        self._top_k = config.search_top_k
-        self._embedder = CodeEmbedder(gemini, config)
-        self._loader = SourceLoader(config)
-        self._legacy_loader = SourceLoader(
-            config, CharacterSplitter(config.chunk_size, LEGACY_OVERLAP)
-        )
-        self._batch = config.embedding_batch_size
+def measure_candidates(cases, patches, config, cache) -> dict[str, list[dict]]:
+    """검색 결과는 후보에서만 고르므로 이 값이 검색이 낼 수 있는 가장 좋은 결과다.
 
-    def rankings(self, case: Case, modes: tuple[str, ...]) -> dict[str, list[str]]:
-        """방식마다 검색 결과에 나온 파일을 순서대로 돌려준다."""
-        issue = f"{case.title}\n{case.body}"
-        with checkout(self._cache, case) as root:
-            chunks = self._loader.load_chunks(root)
-            legacy = self._legacy_loader.load_chunks(root) if "legacy" in modes else []
-
-        results = {}
-        if "keyword" in modes:
-            hits = KeywordIndex(chunks).search(issue, self._top_k)
-            results["keyword"] = [chunks[index].path for index in hits]
-        if modes == ("keyword",):
-            return {mode: distinct(paths) for mode, paths in results.items()}
-
-        query = search_query(self._gemini, case.title, case.body, TASK)
-        if "legacy" in modes:
-            vectors = self._embed_raw([chunk.content for chunk in legacy])
-            question = self._embed_raw([preprocess(query)])
-            results["legacy"] = _search(legacy, vectors, question, self._top_k)
-        if "vector" in modes or "hybrid-full" in modes:
-            vectors = self._embed_chunks(chunks)
-            question = self._embedder.embed_query(query, TASK)
-            if "vector" in modes:
-                results["vector"] = _search(chunks, vectors, question, self._top_k)
-            if "hybrid-full" in modes:
-                results["hybrid-full"] = _search(
-                    chunks, vectors, question, self._top_k, f"{issue}\n{query}"
-                )
-        if "hybrid" in modes:
-            main, rest = split_supporting(chunks)
-            results["hybrid"] = _search(
-                main + rest,
-                self._embed_chunks(main),
-                self._embedder.embed_query(query, TASK),
-                self._top_k,
-                f"{issue}\n{query}",
-            )
-        return {mode: distinct(paths) for mode, paths in results.items()}
-
-    def _embed_chunks(self, chunks: list[CodeChunk]) -> np.ndarray:
-        return self._embedder.embed_documents(chunks, TASK)
-
-    def _embed_raw(self, texts: list[str]) -> np.ndarray:
-        vectors = []
-        for start in range(0, len(texts), self._batch):
-            vectors += self._gemini.embed(texts[start : start + self._batch], TASK)
-        return normalize(vectors)
+    API를 부르지 않아 시간은 대부분 코드를 나누는 데 든다. 저장소마다 프로세스를 따로 쓴다.
+    """
+    by_repository = defaultdict(list)
+    for case in cases:
+        by_repository[case.repository].append((case, patches[case.id]))
+    results = defaultdict(list)
+    with ProcessPoolExecutor(max_workers=3) as executor:
+        run = partial(_judge_candidates, config, cache)
+        for judged in executor.map(run, by_repository.values()):
+            for size, item in judged:
+                results[f"후보 {size}개"].append(item)
+    return results
 
 
-def _search(
-    chunks: list[CodeChunk],
-    vectors: np.ndarray,
-    question: np.ndarray,
-    top_k: int,
-    keywords: str | None = None,
-) -> list[str]:
-    index = faiss.IndexFlatIP(vectors.shape[1])
-    index.add(vectors)
-    hits = CodeIndex(chunks, index, {}, "").search(question, top_k, keywords)
-    return [hit.chunk.path for hit in hits]
+def _judge_candidates(config, cache, items) -> list[tuple[int, dict]]:
+    builder = SnapshotBuilder(config, cache)
+    judged = []
+    for case, patches in items:
+        snapshot = builder.build(case)
+        changes = changes_of(snapshot, patches)
+        chunks = _by_keyword(snapshot, case, case.issue.short_body, max(CANDIDATES))
+        judged += [(size, judge_chunks(chunks[:size], changes)) for size in CANDIDATES]
+    return judged
 
 
-def distinct(paths: list[str]) -> list[str]:
-    return list(dict.fromkeys(paths))
+def measure_search(cases, builder, patches, config, gemini) -> dict[str, list[dict]]:
+    results = defaultdict(list)
+    embedder = CodeEmbedder(gemini, config, VectorStore(Path(":memory:"), ALL))
+    for case in cases:
+        snapshot = builder.build(case)
+        changes = changes_of(snapshot, patches[case.id])
+        query = search_query(gemini, case.issue, TASK)
+        keywords = f"{case.issue.short_body}\n{query}"
+        chunks = _by_keyword(snapshot, case, keywords, SEARCH_RESULTS)
+        results["낱말만"].append(judge_chunks(chunks, changes))
+        for size in (*CANDIDATES, ALL):
+            search = CodeSearch(replace(config, search_candidates=size), embedder)
+            chunks = find_code(search, snapshot, case.issue, query, TASK)
+            name = "전부" if size == ALL else f"후보 {size}개"
+            results[name].append(judge_chunks(chunks, changes))
+    return results
 
 
-def rank_of_answer(files: list[str], answers: frozenset[str]) -> int | None:
-    """고친 파일 중 가장 위에 나온 것의 순위. 결과에 없으면 None이다."""
-    return next(
-        (rank for rank, path in enumerate(files, start=1) if path in answers), None
-    )
-
-
-def summarize(ranks: list[int | None]) -> dict:
-    found = [rank for rank in ranks if rank]
-    return {
-        "cases": len(ranks),
-        **{
-            f"hit@{limit}": round(sum(rank <= limit for rank in found) / len(ranks), 3)
-            for limit in FILE_RANKS
-        },
-        "mrr": round(sum(1 / rank for rank in found) / len(ranks), 3),
-    }
-
-
-def run(cases: list[Case], rankings: Callable[[Case], dict], workers: int) -> dict:
-    ranks: dict[str, dict[str, int | None]] = {}
-    with ThreadPoolExecutor(max_workers=workers) as executor:
-        for case, files in zip(cases, executor.map(rankings, cases), strict=True):
-            ranks[case.id] = {
-                mode: rank_of_answer(paths, case.files) for mode, paths in files.items()
-            }
-    return ranks
+def _by_keyword(snapshot: CodeSnapshot, case: Case, keywords: str, limit: int) -> list:
+    found = snapshot.main_keywords.search(keywords, limit, emphasis=case.issue.title)
+    return [snapshot.main_chunks[index] for index in found]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--modes", nargs="+", choices=MODES, default=list(MODES))
-    parser.add_argument("--repository", help="저장소 하나만 측정한다")
+    parser.add_argument("dataset", choices=("small", "large"))
+    parser.add_argument("--candidates", action="store_true")
     parser.add_argument("--estimate", action="store_true")
     options = parser.parse_args()
 
@@ -160,58 +96,40 @@ def main() -> None:
     config = replace(Config.from_env(), gemini_max_attempts=8)
     cache = config.data_dir / "evaluation"
     cache.mkdir(parents=True, exist_ok=True)
-    modes = tuple(mode for mode in MODES if mode in options.modes)
-    cases = load_cases(cache, options.repository)
-    gemini = CachedGemini(config, cache / "gemini.db", offline=options.estimate)
-    evaluator = Evaluator(config, gemini, cache)
+    cases = load_cases(cache, options.dataset)
+    if not options.candidates:
+        cases = select(cases)
+    patches = load_changes(cache, cases)
+    builder = SnapshotBuilder(config, cache)
 
-    def measure() -> dict:
-        return run(cases, lambda case: evaluator.rankings(case, modes), workers=4)
+    if options.candidates:
+        results = measure_candidates(cases, patches, config, cache)
+    else:
+        gemini = CachedGemini(config, cache / "gemini.db", offline=options.estimate)
+        results = measure_search(cases, builder, patches, config, gemini)
+        if options.estimate:
+            print(gemini.describe_missing())
+            return
+    summary = {name: summarize(items) for name, items in results.items()}
+    for name, values in summary.items():
+        print(f"{name}: {values}")
+    _save(options, config, summary)
 
-    ranks = measure()
-    if options.estimate:
-        characters = sum(map(len, gemini.missing.values()))
-        print(f"새로 임베딩할 조각 {len(gemini.missing):,}개, {characters:,}자")
-        return
-    if gemini.missing:
-        gemini.embed_missing()
-        ranks = measure()
 
-    summary = {
-        mode: summarize([rank[mode] for rank in ranks.values()]) for mode in modes
+def _save(options, config: Config, summary: dict) -> None:
+    path = Path(__file__).with_name("search_results.json")
+    results = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    kind = "candidates" if options.candidates else "top_5"
+    results[f"{options.dataset}_{kind}"] = {
+        "measured_at": date.today().isoformat(),
+        "embedding_model": None if options.candidates else config.embedding_model,
+        "summary": summary,
     }
-    for mode, values in summary.items():
-        print(
-            f"{mode:12}", "  ".join(f"{name} {value}" for name, value in values.items())
-        )
-    if modes == MODES and not options.repository:
-        result = {
-            "measured_at": date.today().isoformat(),
-            "llm_model": config.llm_model,
-            "embedding_model": config.embedding_model,
-            "embedding_dimension": config.embedding_dimension,
-            "top_k_chunks": config.search_top_k,
-            "summary": summary,
-            "by_repository": {
-                name: {
-                    mode: summarize(
-                        [
-                            ranks[case.id][mode]
-                            for case in cases
-                            if case.repository == name
-                        ]
-                    )
-                    for mode in modes
-                }
-                for name in dict.fromkeys(case.repository for case in cases)
-            },
-            "ranks": ranks,
-        }
-        RESULTS.write_text(
-            json.dumps(result, ensure_ascii=False, indent=2) + "\n",
-            encoding="utf-8",
-            newline="\n",
-        )
+    path.write_text(
+        json.dumps(results, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
 
 
 if __name__ == "__main__":

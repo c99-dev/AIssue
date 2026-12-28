@@ -1,0 +1,225 @@
+[
+  {
+    "repository": "pandas-dev/pandas",
+    "issue": 73217,
+    "pull_request": 73218,
+    "commit": "cf335f519551a2c0aaa6b05d0ff032b955b0d57c",
+    "files": [
+      "pandas/core/reshape/reshape.py"
+    ]
+  },
+  {
+    "repository": "pandas-dev/pandas",
+    "issue": 72932,
+    "pull_request": 73099,
+    "commit": "196d77c796b682ec059df340b6ef7f42837c1c44",
+    "files": [
+      "pandas/core/arrays/arrow/array.py"
+    ]
+  },
+  {
+    "repository": "pandas-dev/pandas",
+    "issue": 72442,
+    "pull_request": 72987,
+    "commit": "ab75e0ff1c43cd30040971d6f7eed496a527f837",
+    "files": [
+      "pandas/core/dtypes/cast.py",
+      "pandas/core/dtypes/dtypes.py"
+    ]
+  },
+  {
+    "repository": "pandas-dev/pandas",
+    "issue": 72970,
+    "pull_request": 72971,
+    "commit": "7fecd82f416be57b25f7a32607fe214ab855b81c",
+    "files": [
+      "scripts/sort_whatsnew_note.py"
+    ]
+  },
+  {
+    "repository": "pandas-dev/pandas",
+    "issue": 72489,
+    "pull_request": 72906,
+    "commit": "540e95e0aa37a601fea4a9eea36f3a7247f02a3c",
+    "files": [
+      "pandas/core/generic.py"
+    ]
+  },
+  {
+    "repository": "pandas-dev/pandas",
+    "issue": 53366,
+    "pull_request": 72657,
+    "commit": "1d841418aa9a00911453d938d73a8799b52e4f0c",
+    "files": [
+      "pandas/core/internals/managers.py"
+    ]
+  },
+  {
+    "repository": "pandas-dev/pandas",
+    "issue": 72576,
+    "pull_request": 72656,
+    "commit": "1d841418aa9a00911453d938d73a8799b52e4f0c",
+    "files": [
+      "pandas/core/algorithms.py"
+    ]
+  },
+  {
+    "repository": "pandas-dev/pandas",
+    "issue": 72399,
+    "pull_request": 72655,
+    "commit": "531177f1bbd10ac1ba456e90e56134f03c360efa",
+    "files": [
+      "pandas/io/json/_json.py"
+    ]
+  },
+  {
+    "repository": "scikit-learn/scikit-learn",
+    "issue": 35758,
+    "pull_request": 35773,
+    "commit": "e7c796bbf0d8111fe0d21c821e8124dad3aff606",
+    "files": [
+      "sklearn/model_selection/_validation.py"
+    ]
+  },
+  {
+    "repository": "scikit-learn/scikit-learn",
+    "issue": 35245,
+    "pull_request": 35753,
+    "commit": "3426b1c6a974eff135d8a36291f96203fad0a4db",
+    "files": [
+      "sklearn/utils/_array_api.py"
+    ]
+  },
+  {
+    "repository": "scikit-learn/scikit-learn",
+    "issue": 35583,
+    "pull_request": 35609,
+    "commit": "990620c9c9e9b331e18da617dfb0c7ebddfe5a96",
+    "files": [
+      "sklearn/mixture/_base.py"
+    ]
+  },
+  {
+    "repository": "scikit-learn/scikit-learn",
+    "issue": 35592,
+    "pull_request": 35593,
+    "commit": "9fc8a9773da00e68b58521dd209c7feb32eaddd6",
+    "files": [
+      "sklearn/utils/estimator_checks.py"
+    ]
+  },
+  {
+    "repository": "scikit-learn/scikit-learn",
+    "issue": 35483,
+    "pull_request": 35489,
+    "commit": "21626d67d47889da8d19f3dd2a819a0cf527f27f",
+    "files": [
+      "sklearn/linear_model/_glm/_newton_solver.py"
+    ]
+  },
+  {
+    "repository": "scikit-learn/scikit-learn",
+    "issue": 5685,
+    "pull_request": 35476,
+    "commit": "0ab59f9bdcefd676c185b73ffc46352a7c532e07",
+    "files": [
+      "sklearn/utils/_test_common/instance_generator.py"
+    ]
+  },
+  {
+    "repository": "scikit-learn/scikit-learn",
+    "issue": 35440,
+    "pull_request": 35469,
+    "commit": "6369cd74fe6a2379056cffbaf5ce03ab792df337",
+    "files": [
+      "sklearn/utils/validation.py"
+    ]
+  },
+  {
+    "repository": "scikit-learn/scikit-learn",
+    "issue": 31536,
+    "pull_request": 35417,
+    "commit": "9deb6ca850767192f78281d451c35620365910e4",
+    "files": [
+      "sklearn/linear_model/_logistic.py",
+      "sklearn/linear_model/_ridge.py",
+      "sklearn/linear_model/_sag.py"
+    ]
+  },
+  {
+    "repository": "prettier/prettier",
+    "issue": 6145,
+    "pull_request": 20919,
+    "commit": "021c034ef15a1e82e58c300de127ba00a1f60565",
+    "files": [
+      "src/language-graphql/parse/index.js",
+      "src/language-graphql/print/index.js"
+    ]
+  },
+  {
+    "repository": "prettier/prettier",
+    "issue": 10153,
+    "pull_request": 20858,
+    "commit": "96b401155fdccf5307ba032b6e768c4de69cbbeb",
+    "files": [
+      "src/language-css/print/value/comma-separated-value-group.js"
+    ]
+  },
+  {
+    "repository": "prettier/prettier",
+    "issue": 16988,
+    "pull_request": 20817,
+    "commit": "d0254fb25b917c0bf862d20546c0cd9b9e947b3f",
+    "files": [
+      "src/utilities/ignore.js"
+    ]
+  },
+  {
+    "repository": "prettier/prettier",
+    "issue": 20747,
+    "pull_request": 20748,
+    "commit": "acd7b3e2aaa6b66a7326d57c57f3f2057ab027b4",
+    "files": [
+      "src/language-css/print/misc.js",
+      "src/language-css/print/selector/attribute.js"
+    ]
+  },
+  {
+    "repository": "prettier/prettier",
+    "issue": 20723,
+    "pull_request": 20724,
+    "commit": "00fc66641155edb862cb3d25f869fba63fa7cb87",
+    "files": [
+      "src/language-markdown/print/mdast.js"
+    ]
+  },
+  {
+    "repository": "prettier/prettier",
+    "issue": 20715,
+    "pull_request": 20719,
+    "commit": "e3642b564b222c47f749b118dcdcf14c25230366",
+    "files": [
+      "src/language-js/location/overrides.js",
+      "src/language-js/semicolon/should-ignored-node-print-semicolon.js",
+      "src/language-js/semicolon/should-omit-semicolon.js"
+    ]
+  },
+  {
+    "repository": "prettier/prettier",
+    "issue": 20693,
+    "pull_request": 20694,
+    "commit": "4ee3d36b3fd31532c11f41ce8e75b11dfea1fa2e",
+    "files": [
+      "src/language-js/parse/postprocess/index.js"
+    ]
+  },
+  {
+    "repository": "prettier/prettier",
+    "issue": 20688,
+    "pull_request": 20689,
+    "commit": "4ee3d36b3fd31532c11f41ce8e75b11dfea1fa2e",
+    "files": [
+      "src/language-js/print/angular.js"
+    ]
+  }
+]

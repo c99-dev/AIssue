@@ -1,9 +1,10 @@
+import re
+
 import pytest
 
+from evaluation import run_pr_tests
 from evaluation.build_dataset import is_source, to_case
-from evaluation.evaluate_analysis import changed_lines, judge, summarize_analyses
-from evaluation.evaluate_search import distinct, rank_of_answer, summarize
-from evaluation.legacy import preprocess
+from evaluation.judging import changed_lines, judge, summarize
 
 
 def pull_request(**changes):
@@ -71,24 +72,6 @@ def test_소스_파일만_고른다():
     assert not is_source("dist/axios.js")
 
 
-def test_고친_파일의_순위로_적중률을_계산한다():
-    files = distinct(["a.py", "a.py", "b.py", "c.py"])
-    assert rank_of_answer(files, frozenset({"b.py", "c.py"})) == 2
-    assert rank_of_answer(files, frozenset({"z.py"})) is None
-
-    assert summarize([1, 2, 4, None]) == {
-        "cases": 4,
-        "hit@1": 0.25,
-        "hit@3": 0.5,
-        "hit@5": 0.75,
-        "mrr": 0.438,
-    }
-
-
-def test_예전_방식은_질의의_기호를_지운다():
-    assert preprocess("app.config.from_object() 오류") == ("appconfigfrom_object 오류")
-
-
 def test_diff에서_고친_줄을_고치기_전_줄_번호로_찾는다():
     patch = "@@ -2,3 +2,3 @@ def a():\n b\n-c\n+C\n d\n@@ -8,2 +8,3 @@\n h\n+new\n i"
 
@@ -123,10 +106,75 @@ def test_분석_결과를_문항_수와_평균으로_요약한다():
     found = {"file_rank": 1, "shows_changed_line": True, "shown_lines": 10}
     missed = {"file_rank": None, "shows_changed_line": False, "shown_lines": 21}
 
-    assert summarize_analyses([found, missed]) == {
+    assert summarize([found, missed]) == {
         "cases": 2,
         "first_file_correct": 1,
         "file_found": 1,
         "changed_line_shown": 1,
         "shown_lines": 16,
     }
+
+
+def test_PR의_diff를_파일마다_나눈다():
+    patch = (
+        "diff --git a/src/a.py b/src/a.py\n--- a/src/a.py\n+++ b/src/a.py\n"
+        "@@ -1 +1 @@\n-1\n+2\n"
+        "diff --git a/tests/test_a.py b/tests/test_a.py\nnew file mode 100644\n"
+    )
+
+    parts = run_pr_tests.split_patch(patch)
+
+    assert list(parts) == ["src/a.py", "tests/test_a.py"]
+    assert "".join(parts.values()) == patch
+
+
+def test_수정안을_하나씩_원본에_적용해_테스트한다():
+    applied = []
+
+    def apply(patch, reverse=False):
+        applied.remove(patch) if reverse else applied.append(patch)
+
+    passed = run_pr_tests.judge(
+        apply, lambda: applied == ["PR"], {"pull_request": "PR", "ai": "AI"}
+    )
+
+    assert passed == {"before": False, "pull_request": True, "ai": False}
+    assert applied == []
+
+
+@pytest.mark.parametrize(
+    ("before", "pull_request", "valid"),
+    [(False, True, True), (True, True, False), (False, False, False)],
+)
+def test_PR의_수정으로만_통과하는_문항을_채점한다(before, pull_request, valid):
+    passed = {"before": before, "pull_request": pull_request}
+    assert run_pr_tests.is_valid(passed) is valid
+
+
+def test_수정안을_내지_않은_문항은_통과하지_못한_것으로_센다():
+    fixed = {"before": False, "pull_request": True, "ai": True}
+    results = {
+        "a": {"status": "valid", "passed": fixed},
+        "b": {"status": "valid", "passed": {"before": False, "pull_request": True}},
+        "c": {"status": "no_tests"},
+    }
+
+    assert run_pr_tests.summarize(results) == {
+        "cases": 3, "valid": 2, "ai_proposed": 1, "ai_passed": 1,
+    }  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("repository", "test", "other"),
+    [
+        ("pallets/click", "tests/test_types/test_Path.py", "tests/typing/typing_a.py"),
+        ("axios/axios", "tests/unit/core/a.test.js", "tests/browser/a.browser.test.js"),
+        ("expressjs/express", "test/req.fresh.js", "test/support/env.js"),
+        ("gin-gonic/gin", "ginS/gins_test.go", "ginS/gins.go"),
+    ],
+)
+def test_저장소마다_실행할_수_있는_테스트만_고른다(repository, test, other):
+    pattern = run_pr_tests.RUNNERS[repository].test_path
+
+    assert re.fullmatch(pattern, test)
+    assert not re.fullmatch(pattern, other)

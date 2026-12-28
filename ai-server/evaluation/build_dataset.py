@@ -1,6 +1,6 @@
 """해결된 이슈와 그 이슈를 고친 PR의 수정 파일을 짝지어 검색 평가 세트를 만든다.
 
-실행: python -m evaluation.build_dataset  (로그인한 GitHub CLI가 필요하다)
+실행: python -m evaluation.build_dataset small  (로그인한 GitHub CLI가 필요하다)
 
 사람이 고르지 않도록 규칙으로만 뽑는다.
 - 최근에 병합된 PR 중 같은 저장소의 이슈 하나를 닫은 것
@@ -11,23 +11,32 @@
 import json
 import re
 import subprocess
+import sys
 from pathlib import Path, PurePosixPath
 
-from app.indexing.code_splitter import GRAMMARS
-from app.indexing.source_loader import EXCLUDED_DIRECTORIES
+from app.source.source_loader import EXCLUDED_DIRECTORIES
+from app.source.syntax import GRAMMARS
 
-REPOSITORIES = (
-    "pallets/click",
-    "encode/httpx",
-    "psf/requests",
-    "axios/axios",
-    "expressjs/express",
-    "gin-gonic/gin",
-)
-CASES_PER_REPOSITORY = 20
+# 세트마다 저장소와 저장소에서 뽑을 문항 수
+DATASETS = {
+    "small": (
+        (
+            "pallets/click",
+            "encode/httpx",
+            "psf/requests",
+            "axios/axios",
+            "expressjs/express",
+            "gin-gonic/gin",
+        ),
+        20,
+    ),
+    "large": (
+        ("pandas-dev/pandas", "scikit-learn/scikit-learn", "prettier/prettier"),
+        8,
+    ),
+}
 MAX_FIXED_FILES = 3
 MIN_BODY_CHARS = 50
-OUTPUT = Path(__file__).with_name("dataset.json")
 
 _TEST_PATH = re.compile(
     r"(^|/)(tests?|__tests__|spec|examples?|docs?|benchmarks?|sandbox)/|"
@@ -51,19 +60,25 @@ query($search: String!, $cursor: String) {
 
 
 def main() -> None:
-    cases = [case for name in REPOSITORIES for case in collect(name)]
-    OUTPUT.write_text(
+    name = sys.argv[1]
+    repositories, limit = DATASETS[name]
+    cases = [case for repository in repositories for case in collect(repository, limit)]
+    dataset_path(name).write_text(
         json.dumps(cases, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
         newline="\n",
     )
-    print(f"{len(cases)}건을 {OUTPUT.name}에 저장했습니다.")
+    print(f"{len(cases)}건을 저장했습니다.")
 
 
-def collect(repository: str) -> list[dict]:
+def dataset_path(name: str) -> Path:
+    return Path(__file__).with_name(f"dataset_{name}.json")
+
+
+def collect(repository: str, limit: int) -> list[dict]:
     cases: dict[int, dict] = {}
     cursor = None
-    while len(cases) < CASES_PER_REPOSITORY:
+    while len(cases) < limit:
         page = _search(repository, cursor)
         for pull in page["nodes"]:
             case = to_case(repository, pull)
@@ -72,7 +87,7 @@ def collect(repository: str) -> list[dict]:
         if not page["pageInfo"]["hasNextPage"]:
             break
         cursor = page["pageInfo"]["endCursor"]
-    selected = list(cases.values())[:CASES_PER_REPOSITORY]
+    selected = list(cases.values())[:limit]
     print(f"{repository}: {len(selected)}건")
     return selected
 

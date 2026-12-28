@@ -12,40 +12,43 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.generation.issue_analyzer import MAX_ISSUE_CHARS
+from app.core.config import Config
+from app.core.repository import RepositoryRef
+from app.generation.issue import Issue
+from app.source.code_chunk import CodeChunk
+from app.source.code_snapshot import CodeSnapshot
+from app.source.code_splitter import CodeSplitter
+from app.source.source_loader import SourceLoader
+from evaluation.build_dataset import dataset_path
 
-DATASET = Path(__file__).with_name("dataset.json")
+# 호출마다 비용이 드는 평가에 쓰는 저장소마다의 문항 수
+CASES_PER_REPOSITORY = 4
 
 
 @dataclass(frozen=True)
 class Case:
     repository: str
-    issue: int
+    issue_number: int
     pull_request: int
     commit: str
     files: frozenset[str]
-    title: str
-    body: str
+    issue: Issue
 
     @property
     def id(self) -> str:
-        return _case_id(self.repository, self.issue)
+        return _case_id(self.repository, self.issue_number)
 
 
-def load_cases(cache: Path, repository: str | None = None) -> list[Case]:
-    """저장소를 복제하고 이슈 본문을 받는다. 한 번 받은 것은 다시 쓴다."""
-    items = [
-        item
-        for item in json.loads(DATASET.read_text(encoding="utf-8"))
-        if repository in (None, item["repository"])
-    ]
+def load_cases(cache: Path, dataset: str) -> list[Case]:
+    """평가할 커밋과 이슈 본문을 받는다. 한 번 받은 것은 다시 쓴다."""
+    items = json.loads(dataset_path(dataset).read_text(encoding="utf-8"))
     path = cache / "issues.json"
     issues = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     with ThreadPoolExecutor(max_workers=6) as executor:
         commits = defaultdict(set)
         for item in items:
             commits[item["repository"]].add(item["commit"])
-        list(executor.map(lambda args: _clone(cache, *args), commits.items()))
+        list(executor.map(lambda args: _fetch(cache, *args), commits.items()))
 
         ids = [(item["repository"], item["issue"]) for item in items]
         missing = [key for key in ids if _case_id(*key) not in issues]
@@ -60,15 +63,26 @@ def load_cases(cache: Path, repository: str | None = None) -> list[Case]:
         cases.append(
             Case(
                 repository=item["repository"],
-                issue=item["issue"],
+                issue_number=item["issue"],
                 pull_request=item["pull_request"],
                 commit=item["commit"],
                 files=frozenset(item["files"]),
-                title=issue["title"],
-                body=issue["body"][:MAX_ISSUE_CHARS],
+                issue=Issue(issue["title"], issue["body"]),
             )
         )
     return cases
+
+
+def select(cases: list[Case]) -> list[Case]:
+    """저장소마다 최근 PR부터 같은 수를 고른다."""
+    by_repository = defaultdict(list)
+    for case in cases:
+        by_repository[case.repository].append(case)
+    return [
+        case
+        for items in by_repository.values()
+        for case in items[:CASES_PER_REPOSITORY]
+    ]
 
 
 @contextmanager
@@ -86,6 +100,27 @@ def checkout(cache: Path, case: Case) -> Iterator[Path]:
         yield Path(directory)
 
 
+class SnapshotBuilder:
+    """문항의 코드를 서비스와 같은 방법으로 나눈다. 커밋이 달라도 같은 파일은 한 번만 나눈다."""
+
+    def __init__(self, config: Config, cache: Path):
+        self._cache = cache
+        self._loader = SourceLoader(config)
+        self._splitter = CodeSplitter(config.chunk_size)
+        self._chunks: dict[tuple[str, str], list[CodeChunk]] = {}
+
+    def build(self, case: Case) -> CodeSnapshot:
+        with checkout(self._cache, case) as root:
+            code = self._loader.load_code(root)
+            documents = self._loader.load_documents(root)
+        for file in code.items():
+            if file not in self._chunks:
+                self._chunks[file] = self._splitter.split(*file)
+        chunks = [chunk for file in code.items() for chunk in self._chunks[file]]
+        repository = RepositoryRef(*case.repository.split("/"))
+        return CodeSnapshot(repository, case.commit, code, documents, chunks)
+
+
 def load_changes(cache: Path, cases: list[Case]) -> dict[str, dict[str, str]]:
     """문항마다 PR이 고친 파일의 diff를 받는다."""
     path = cache / "changes.json"
@@ -100,18 +135,21 @@ def load_changes(cache: Path, cases: list[Case]) -> dict[str, dict[str, str]]:
     return changes
 
 
-def _clone(cache: Path, repository: str, commits: set[str]) -> None:
-    target = _mirror(cache, repository)
-    url = f"https://github.com/{repository}.git"
-    if not target.exists():
-        subprocess.run(["git", "clone", "-q", "--bare", url, target], check=True)
-    # 브랜치가 지워지거나 다시 쓰인 커밋은 해시로 따로 받는다.
-    for commit in commits:
-        check = ["git", "-C", target, "cat-file", "-e", commit]
-        if subprocess.run(check, capture_output=True).returncode:
-            subprocess.run(
-                ["git", "-C", target, "fetch", "-q", url, commit], check=True
-            )
+def _fetch(cache: Path, repository: str, commits: set[str]) -> None:
+    """평가할 커밋의 파일만 이력 없이 받는다."""
+    git = ["git", "-C", _mirror(cache, repository)]
+    if not git[-1].exists():
+        subprocess.run(["git", "init", "-q", "--bare", git[-1]], check=True)
+    missing = [
+        commit
+        for commit in commits
+        if subprocess.run(
+            [*git, "cat-file", "-e", commit], capture_output=True
+        ).returncode
+    ]
+    if missing:
+        url = f"https://github.com/{repository}.git"
+        subprocess.run([*git, "fetch", "-q", "--depth=1", url, *missing], check=True)
 
 
 def _mirror(cache: Path, repository: str) -> Path:
