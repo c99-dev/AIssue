@@ -15,6 +15,8 @@
 
 `main`에 푸시하면 [ci.yml](../.github/workflows/ci.yml)이 세 폴더의 검사와 전체 실행 확인을 마친 뒤 커밋 해시를 태그로 이미지를 만들어 GHCR에 올리고, 서버에서 [deploy.sh](deploy.sh)를 실행합니다. 새 버전이 3분 안에 정상 응답하지 않으면 이전 버전으로 되돌립니다.
 
+GHCR 패키지는 처음에 비공개로 만들어집니다. 첫 이미지를 올린 뒤 세 패키지(`aissue-web`, `aissue-backend`, `aissue-ai-server`)를 공개로 바꿔야 서버가 로그인 없이 받을 수 있습니다.
+
 배포 단계는 저장소 변수 `DEPLOY_ENABLED`가 `true`일 때만 실행합니다. `production` 환경에 필요한 secret은 다음과 같습니다.
 
 | 이름 | 값 |
