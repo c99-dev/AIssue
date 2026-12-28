@@ -14,9 +14,9 @@ from app.core.config import Config
 from app.core.exceptions import AppError
 from app.core.repository import RepositoryRef
 from app.core.security import TOKEN_HEADER
-from app.services.document_loader import CodeChunk, DocumentLoader
+from app.services.document_loader import CodeChunk, DocumentLoader, split_supporting
 from app.services.embeddings import CodeEmbedder
-from app.services.faiss_service import IndexStore, content_key
+from app.services.faiss_service import CodeIndex, IndexStore, content_key
 from app.services.github_service import GitHubService, GitService
 from app.services.status_service import IndexingJob, JobStore
 
@@ -42,14 +42,22 @@ class RepositoryIndexer:
         self._embedder = embedder
         self._store = store
 
-    def index(self, repository: RepositoryRef, on_progress: Progress) -> str:
+    def index(
+        self,
+        repository: RepositoryRef,
+        on_progress: Progress,
+        max_source_mb: int | None = None,
+    ) -> str:
         """인덱스를 최신 커밋에 맞추고 그 커밋 해시를 돌려준다."""
         on_progress(2, "저장소를 확인하는 중")
         self._github.ensure_indexable(repository)
         latest = self._git.latest_commit(repository)
-        if self._store.commit_of(repository) == latest:
-            logger.info("%s: 새 커밋이 없어 기존 인덱스를 씁니다.", repository.key)
-            return latest
+        previous = None
+        if indexed := self._store.commit_of(repository):
+            if indexed == latest:
+                logger.info("%s: 새 커밋이 없어 기존 인덱스를 씁니다.", repository.key)
+                return latest
+            previous = self._store.load(repository)
 
         on_progress(5, "저장소를 내려받는 중")
         # Windows에서 .git의 읽기 전용 파일 때문에 정리가 실패해도 결과는 유효하다.
@@ -57,26 +65,28 @@ class RepositoryIndexer:
             source = Path(directory) / "source"
             commit = self._git.clone(repository, source)
             on_progress(15, "코드를 나누는 중")
-            chunks = self._loader.load_chunks(source)
+            chunks = self._loader.load_chunks(source, max_source_mb)
             documents = self._loader.load_documents(source)
 
+        main, rest = split_supporting(chunks)
+
         on_progress(20, "코드 임베딩을 만드는 중")
-        vectors = self._embed(repository, chunks, on_progress)
+        vectors = self._embed(repository, main, previous, on_progress)
         on_progress(97, "분석 결과를 저장하는 중")
-        self._store.save(repository, commit, chunks, vectors, documents)
+        if previous:
+            _keep_summary(previous.documents, documents)
+        self._store.save(repository, commit, main + rest, vectors, documents)
         return commit
 
     def _embed(
         self,
         repository: RepositoryRef,
         chunks: list[CodeChunk],
+        previous: CodeIndex | None,
         on_progress: Progress,
     ) -> np.ndarray:
         """바뀌지 않은 조각은 이전 임베딩을 다시 쓰고 나머지만 새로 만든다."""
-        known: dict[str, np.ndarray] = {}
-        if self._store.commit_of(repository):
-            known = self._store.load(repository).vectors_by_content()
-
+        known = previous.vectors_by_content() if previous else {}
         keys = [content_key(chunk) for chunk in chunks]
         missing = {
             key: (chunk.path, chunk.content)
@@ -101,6 +111,13 @@ class RepositoryIndexer:
         return np.stack([known[key] for key in keys])
 
 
+def _keep_summary(previous: dict[str, dict], documents: dict[str, dict]) -> None:
+    """README가 그대로면 이전 요약을 다시 쓴다."""
+    old, new = previous.get("README"), documents.get("README")
+    if old and new and "summary" in old and old["content"] == new["content"]:
+        new["summary"] = old["summary"]
+
+
 class IndexingService:
     """작업을 순서대로 실행하고 결과를 Express에 알린다."""
 
@@ -113,9 +130,12 @@ class IndexingService:
         )
 
     def request(
-        self, repository: RepositoryRef, user_id: int | None = None
+        self,
+        repository: RepositoryRef,
+        user_id: int | None = None,
+        max_source_mb: int | None = None,
     ) -> tuple[IndexingJob, bool]:
-        job, created = self._jobs.request(repository, user_id)
+        job, created = self._jobs.request(repository, user_id, max_source_mb)
         if created:
             self._executor.submit(self.run, repository)
         return job, created
@@ -141,6 +161,7 @@ class IndexingService:
             commit = self._indexer.index(
                 repository,
                 lambda progress, step: self._jobs.advance(repository, progress, step),
+                self._jobs.get(repository).max_source_mb,
             )
             job = self._jobs.complete(repository, commit)
             logger.info(

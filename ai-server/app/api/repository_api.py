@@ -18,6 +18,9 @@ index_request = repository_ns.model(
             required=True, example="https://github.com/pallets/flask"
         ),
         "user_id": fields.Integer(description="완료 알림을 받을 사용자"),
+        "max_source_mb": fields.Integer(
+            description="테스트와 예제를 뺀 코드가 이보다 크면 거부한다. 없으면 서버 상한만 적용한다"
+        ),
     },
 )
 search_request = repository_ns.model(
@@ -29,10 +32,7 @@ search_request = repository_ns.model(
 )
 readme_request = repository_ns.model(
     "ReadmeSummaryRequest",
-    {
-        "repo_name": fields.String(required=True, example="pallets/flask"),
-        "readme_content": fields.String(required=True),
-    },
+    {"repo_name": fields.String(required=True, example="pallets/flask")},
 )
 translation_request = repository_ns.model(
     "TranslationRequest", {"text": fields.String(required=True, max_length=1000)}
@@ -46,12 +46,13 @@ class RepositoryIndex(Resource):
     def post(self):
         """저장소 분석을 요청한다. 새 커밋이 없으면 기존 인덱스를 쓰고 바로 끝난다."""
         data = json_body()
-        user_id = data.get("user_id")
-        if user_id is not None and not isinstance(user_id, int):
-            raise ValidationError("user_id는 정수여야 합니다.")
+        user_id, max_source_mb = data.get("user_id"), data.get("max_source_mb")
+        for name, value in (("user_id", user_id), ("max_source_mb", max_source_mb)):
+            if value is not None and not isinstance(value, int):
+                raise ValidationError(f"{name}는 정수여야 합니다.")
 
         job, created = services().indexing.request(
-            RepositoryRef.parse(data.get("repo_url")), user_id
+            RepositoryRef.parse(data.get("repo_url")), user_id, max_source_mb
         )
         message = "분석을 시작했습니다." if created else "이미 분석하고 있습니다."
         return success_response(_job_view(job), message, 202)
@@ -91,7 +92,7 @@ class RepositorySearch(Resource):
                         "start_line": hit.chunk.start_line,
                         "end_line": hit.chunk.end_line,
                         "content": hit.chunk.content,
-                        "similarity": round(hit.similarity, 4),
+                        "similarity": hit.similarity and round(hit.similarity, 4),
                     }
                     for hit in hits
                 ],
@@ -103,13 +104,9 @@ class RepositorySearch(Resource):
 class ReadmeSummary(Resource):
     @repository_ns.expect(readme_request)
     def post(self):
-        """README를 한국어로 요약한다."""
-        data = json_body()
-        repository = RepositoryRef.parse(data.get("repo_name"))
-        summary = services().readme.summarize(
-            repository.full_name, require_text(data, "readme_content")
-        )
-        return success_response({"summary": summary})
+        """분석한 저장소의 README를 한국어로 요약한다. README가 없으면 null이다."""
+        repository = RepositoryRef.parse(json_body().get("repo_name"))
+        return success_response({"summary": services().readme.summarize(repository)})
 
 
 @repository_ns.route("/translate")

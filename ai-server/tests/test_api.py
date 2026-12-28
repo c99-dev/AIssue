@@ -60,6 +60,7 @@ def test_잘못된_요청은_400으로_알린다(client):
         ("/repository/index", {}),
         ("/repository/index", {"repo_url": "https://github.com/foo/.."}),
         ("/repository/index", {"repo_url": URL, "user_id": "1"}),
+        ("/repository/index", {"repo_url": URL, "max_source_mb": "1"}),
         ("/repository/search", {"repo_name": "pallets/flask", "query": " "}),
         ("/repository/search", {"repo_name": "pallets/flask", "query": "x" * 1001}),
         ("/chatbot/ask-repository", {"repo_name": "pallets/flask", "messages": []}),
@@ -174,4 +175,34 @@ def test_이미_한국어인_설명은_AI를_부르지_않는다(client, gemini)
     response = client.post("/repository/translate", json={"text": "경량 웹 프레임워크"})
 
     assert response.json["data"]["translated_text"] == "경량 웹 프레임워크"
+    assert gemini.prompts == []
+
+
+def test_README_요약은_내용이_바뀔_때만_다시_만든다(indexed, gemini, git, source):
+    def summarize():
+        body = {"repo_name": "pallets/flask"}
+        response = indexed.post("/repository/summarize-readme", json=body)
+        return response.json["data"]["summary"]
+
+    gemini.responses = ["첫 요약", "새 요약"]
+    assert summarize() == summarize() == "첫 요약"
+
+    git.commit = "b" * 40
+    (source / "src/billing.py").write_text("def refund(): ...\n", encoding="utf-8")
+    indexed.post("/repository/index", json={"repo_url": URL})
+    assert summarize() == "첫 요약"
+
+    git.commit = "c" * 40
+    (source / "README.md").write_text("# 바뀐 소개", encoding="utf-8")
+    indexed.post("/repository/index", json={"repo_url": URL})
+    assert summarize() == "새 요약"
+
+
+def test_README가_없으면_AI를_부르지_않는다(client, gemini, source):
+    (source / "README.md").unlink()
+    client.post("/repository/index", json={"repo_url": URL})
+    body = {"repo_name": "pallets/flask"}
+    response = client.post("/repository/summarize-readme", json=body)
+
+    assert response.json["data"] == {"summary": None}
     assert gemini.prompts == []

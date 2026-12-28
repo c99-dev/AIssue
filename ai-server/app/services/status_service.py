@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS indexing_jobs (
     error_message  TEXT,
     commit_sha     TEXT,
     user_ids       TEXT NOT NULL DEFAULT '[]',
+    max_source_mb  INTEGER,
     attempts       INTEGER NOT NULL DEFAULT 0,
     requested_at   TEXT NOT NULL,
     started_at     TEXT,
@@ -47,6 +48,7 @@ class IndexingJob:
     error_message: str | None = None
     commit_sha: str | None = None
     user_ids: list[int] = field(default_factory=list)
+    max_source_mb: int | None = None
     attempts: int = 0
     requested_at: str = ""
     started_at: str | None = None
@@ -74,9 +76,21 @@ class JobStore:
         with self._connection:
             self._connection.execute("PRAGMA journal_mode=WAL")
             self._connection.execute(_SCHEMA)
+            self._add_missing_columns()
+
+    def _add_missing_columns(self) -> None:
+        """2026년 12월 28일에 처음 배포한 파일에는 없는 열을 더한다."""
+        columns = self._connection.execute("PRAGMA table_info(indexing_jobs)")
+        if "max_source_mb" not in {column["name"] for column in columns}:
+            self._connection.execute(
+                "ALTER TABLE indexing_jobs ADD COLUMN max_source_mb INTEGER"
+            )
 
     def request(
-        self, repository: RepositoryRef, user_id: int | None = None
+        self,
+        repository: RepositoryRef,
+        user_id: int | None = None,
+        max_source_mb: int | None = None,
     ) -> tuple[IndexingJob, bool]:
         """작업을 등록하고 (작업, 새로 등록했는지)를 돌려준다.
 
@@ -94,12 +108,14 @@ class JobStore:
 
             self._connection.execute(
                 "INSERT OR REPLACE INTO indexing_jobs "
-                "(repository_key, full_name, status, step, user_ids, requested_at) "
-                "VALUES (?, ?, 'queued', '분석 순서를 기다리는 중', ?, ?)",
+                "(repository_key, full_name, status, step, user_ids, max_source_mb, "
+                "requested_at) VALUES (?, ?, 'queued', '분석 순서를 기다리는 중', "
+                "?, ?, ?)",
                 (
                     repository.key,
                     repository.full_name,
                     json.dumps(user_ids),
+                    max_source_mb,
                     _now().isoformat(),
                 ),
             )

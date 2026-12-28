@@ -86,3 +86,15 @@ def test_저장하고_나면_임시_폴더가_남지_않는다(config, store):
     folder = REPOSITORY.path_in(config.data_dir / "indexes")
 
     assert [path.name for path in folder.parent.iterdir()] == ["flask"]
+
+
+def test_임베딩하지_않은_조각은_키워드로만_찾는다(store):
+    store.save(REPOSITORY, "c2", CHUNKS, normalize([[1, 0, 0], [0, 1, 0]]), {})
+    index = store.load(REPOSITORY)
+    question = normalize([[0, 0, 1]])
+
+    assert len(index.search(question, 3)) == 2
+    hits = index.search(question, 3, keywords="views index")
+    found = {hit.chunk.path: hit.similarity for hit in hits}
+    assert found["src/views.py"] is None
+    assert len(index.vectors_by_content()) == 2

@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 
 from app.core.exceptions import NoSourceFilesError, RepositoryTooLargeError
-from app.services.document_loader import DocumentLoader
+from app.services.document_loader import DocumentLoader, is_supporting
 
 
 def write(root, path, text="value = 1\n"):
@@ -87,6 +87,29 @@ def test_조각이_너무_많으면_중단한다(config, tmp_path):
         DocumentLoader(replace(config, max_chunks=3)).load_chunks(tmp_path)
 
 
+def test_요청한_크기_제한은_테스트와_예제를_빼고_잰다(config, tmp_path):
+    line = "value = 1\n"
+    big = line * (200 * 1024 // len(line))
+    for number in range(6):
+        write(tmp_path, f"tests/test_{number}.py", big)
+    write(tmp_path, "src/app.py")
+    loader = DocumentLoader(config)
+    assert loader.load_chunks(tmp_path, max_source_mb=1)
+
+    for number in range(6):
+        write(tmp_path, f"src/m{number}.py", big)
+    assert loader.load_chunks(tmp_path)
+    with pytest.raises(RepositoryTooLargeError):
+        loader.load_chunks(tmp_path, max_source_mb=1)
+
+
+def test_테스트와_예제를_경로로_구분한다():
+    for path in ("tests/a.py", "pkg/test_a.py", "a_test.go", "a.spec.ts", "docs/x.js"):
+        assert is_supporting(path), path
+    for path in ("src/click/testing.py", "src/main/java/com/example/App.java"):
+        assert not is_supporting(path), path
+
+
 def test_질의응답용_문서를_찾는다(config, tmp_path):
     write(tmp_path, "readme.rst", "소개")
     write(tmp_path, ".github/CONTRIBUTING.md", "기여 방법")
@@ -99,3 +122,12 @@ def test_질의응답용_문서를_찾는다(config, tmp_path):
         "CONTRIBUTING": ".github/CONTRIBUTING.md",
         "LICENSE": "LICENSE",
     }
+
+
+def test_번역된_README보다_원본을_먼저_고른다(config, tmp_path):
+    write(tmp_path, "README.de.md", "Deutsch")
+    write(tmp_path, "README.md", "English")
+
+    documents = DocumentLoader(config).load_documents(tmp_path)
+
+    assert documents["README"]["path"] == "README.md"

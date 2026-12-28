@@ -2,6 +2,7 @@
 
 import logging
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -65,6 +66,12 @@ EXCLUDED_DIRECTORIES = {
 }
 EXCLUDED_SUFFIXES = (".min.js", ".min.css", ".bundle.js")
 
+# 테스트, 예제, 문서. com/example처럼 패키지 이름으로도 쓰는 example은 넣지 않는다.
+_SUPPORTING_PATH = re.compile(
+    r"(^|/)(tests?|__tests__|testdata|fixtures|e2e|specs?|examples|docs?|benchmarks?)/|"
+    r"(^|/)test_|_test\.|\.(test|spec)\.|(^|/)conftest\.py$"
+)
+
 DOCUMENT_STEMS = {
     "readme": "README",
     "contributing": "CONTRIBUTING",
@@ -84,6 +91,24 @@ class CodeChunk:
     content: str
 
 
+def is_supporting(path: str) -> bool:
+    """테스트, 예제, 문서에 든 코드인지 확인한다."""
+    return bool(_SUPPORTING_PATH.search(path.lower()))
+
+
+def split_supporting(
+    chunks: list[CodeChunk],
+) -> tuple[list[CodeChunk], list[CodeChunk]]:
+    """임베딩할 코드와 키워드로만 찾을 테스트·예제를 나눈다.
+
+    테스트와 예제는 저장소의 절반을 넘기도 하지만 이슈를 고칠 때 찾는 코드인 경우가
+    드물어 임베딩 비용을 쓰지 않는다. 그런 코드만 있는 저장소는 모두 임베딩한다.
+    """
+    main = [chunk for chunk in chunks if not is_supporting(chunk.path)]
+    rest = [chunk for chunk in chunks if is_supporting(chunk.path)]
+    return (main, rest) if main else (rest, [])
+
+
 class DocumentLoader:
     def __init__(self, config: Config):
         self._max_file_bytes = config.max_file_kb * 1024
@@ -93,23 +118,38 @@ class DocumentLoader:
         self._chunk_size = config.chunk_size
         self._chunk_overlap = config.chunk_overlap
 
-    def load_chunks(self, root: Path) -> list[CodeChunk]:
-        """저장소의 소스 파일을 모두 읽어 분할한다."""
+    def load_chunks(
+        self, root: Path, max_source_mb: int | None = None
+    ) -> list[CodeChunk]:
+        """저장소의 소스 파일을 모두 읽어 분할한다.
+
+        서버 상한은 모든 코드에 적용하고, 요청한 쪽이 정한 max_source_mb는
+        테스트와 예제를 뺀 코드에만 적용한다.
+        """
         chunks: list[CodeChunk] = []
-        total_bytes = 0
-        for path in self._source_files(root):
-            text = self._read_text(path)
+        total_bytes = main_bytes = 0
+        for file in self._source_files(root):
+            text = self._read_text(file)
             if text is None:
                 continue
-            total_bytes += len(text.encode("utf-8"))
+            path = file.relative_to(root).as_posix()
+            size = len(text.encode("utf-8"))
+            total_bytes += size
+            if not is_supporting(path):
+                main_bytes += size
             if total_bytes > self._max_source_bytes:
                 raise RepositoryTooLargeError(
-                    f"분석할 코드가 {self._max_source_mb}MB를 넘습니다."
+                    f"코드가 {self._max_source_mb}MB를 넘어 분석할 수 없습니다."
                 )
-            chunks.extend(self.split(path.relative_to(root).as_posix(), text))
+            if max_source_mb and main_bytes > max_source_mb * 1024 * 1024:
+                raise RepositoryTooLargeError(
+                    f"테스트와 예제를 뺀 코드가 {max_source_mb}MB를 넘어 "
+                    "분석할 수 없습니다."
+                )
+            chunks.extend(self.split(path, text))
             if len(chunks) > self._max_chunks:
                 raise RepositoryTooLargeError(
-                    f"분석할 코드 조각이 {self._max_chunks:,}개를 넘습니다."
+                    f"코드 조각이 {self._max_chunks:,}개를 넘어 분석할 수 없습니다."
                 )
 
         if not chunks:
@@ -124,7 +164,10 @@ class DocumentLoader:
             folder = root / directory
             if folder.is_symlink() or not folder.is_dir():
                 continue
-            for path in sorted(folder.iterdir()):
+            # README.de.md 같은 번역본보다 README.md를 먼저 고른다.
+            for path in sorted(
+                folder.iterdir(), key=lambda item: (item.name.count("."), item.name)
+            ):
                 kind = DOCUMENT_STEMS.get(path.name.split(".")[0].lower())
                 if not kind or kind in documents:
                     continue

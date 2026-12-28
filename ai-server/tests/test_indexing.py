@@ -1,3 +1,4 @@
+import sqlite3
 from dataclasses import replace
 
 import pytest
@@ -162,3 +163,50 @@ def test_계속_중단되는_작업은_실패로_끝낸다(config, gemini, githu
 def test_git은_HTTPS가_아닌_주소를_열지_않는다(config, tmp_path):
     with pytest.raises(CloneError):
         GitService(config)._run("ls-remote", "--", tmp_path.as_uri())
+
+
+def test_테스트와_예제는_임베딩하지_않는다(services, gemini, source):
+    (source / "tests").mkdir()
+    (source / "tests/test_login.py").write_text("def test_login(): ...\n")
+    services.indexing.request(REPOSITORY)
+
+    assert not any("test_login" in text for text in gemini.embedded)
+    index = services.indexes.load(REPOSITORY)
+    assert index.chunks[-1].path == "tests/test_login.py"
+
+
+def test_테스트만_있는_저장소는_모두_임베딩한다(services, gemini, source):
+    (source / "src").rename(source / "examples")
+    services.indexing.request(REPOSITORY)
+
+    assert len(gemini.embedded) == 2
+
+
+def test_요청한_크기_제한은_서버를_다시_켜도_남는다(
+    config, gemini, github, git, callbacks, source
+):
+    for number in range(6):
+        (source / f"m{number}.py").write_text("value = 1\n" * 20_000)
+    before = JobStore(config.data_dir / "jobs.db")
+    before.request(REPOSITORY, 3, max_source_mb=1)
+    before.close()
+
+    services = restart(config, gemini, github, git)
+
+    assert services.jobs.get(REPOSITORY).error_code == "REPOSITORY_SIZE_EXCEEDED"
+    assert gemini.embedded == []
+    services.jobs.close()
+
+
+def test_예전_작업_파일에_없는_열을_더한다(config):
+    path = config.data_dir / "jobs.db"
+    JobStore(path).close()
+    with sqlite3.connect(path) as connection:
+        connection.execute("ALTER TABLE indexing_jobs DROP COLUMN max_source_mb")
+    connection.close()
+
+    jobs = JobStore(path)
+    jobs.request(REPOSITORY, 1, max_source_mb=1)
+
+    assert jobs.get(REPOSITORY).max_source_mb == 1
+    jobs.close()

@@ -2,11 +2,12 @@
 
 import re
 
-from app.core.exceptions import ValidationError
 from app.core.prompts import prompts
+from app.core.repository import RepositoryRef
+from app.services.faiss_service import IndexStore
 from app.services.gemini_service import GeminiService
 
-MAX_README_CHARS = 30_000
+MAX_README_CHARS = 12_000
 
 _IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
 _LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
@@ -14,16 +15,24 @@ _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
 class ReadmeSummarizer:
-    def __init__(self, gemini: GeminiService):
+    def __init__(self, gemini: GeminiService, store: IndexStore):
         self._gemini = gemini
+        self._store = store
 
-    def summarize(self, repo_name: str, content: str) -> str:
-        text = clean_readme(content)
+    def summarize(self, repository: RepositoryRef) -> str | None:
+        """분석한 README를 요약한다. 한 번 만든 요약은 인덱스와 함께 저장해 다시 쓴다."""
+        index = self._store.load(repository)
+        readme = index.documents.get("README")
+        text = clean_readme(readme["content"]) if readme else ""
         if not text:
-            raise ValidationError("요약할 README 내용이 없습니다.")
-        return self._gemini.generate(
-            prompts.readme_summary(repo_name, text[:MAX_README_CHARS])
-        )
+            return None
+        if "summary" not in readme:
+            readme["summary"] = self._gemini.generate(
+                prompts.readme_summary(repository.full_name, text[:MAX_README_CHARS]),
+                max_output_tokens=2048,
+            )
+            self._store.save_documents(repository, index)
+        return readme["summary"]
 
 
 def clean_readme(content: str) -> str:

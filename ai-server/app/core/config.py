@@ -47,7 +47,8 @@ class Config:
     embedding_batch_size: int = 50
     embedding_workers: int = 2
     max_source_mb: int = 10
-    max_clone_mb: int = 300
+    # 이력까지 합한 크기다. 최신 커밋만 내려받아 실제로 받는 양은 훨씬 적다.
+    max_clone_mb: int = 2000
     max_file_kb: int = 300
     max_chunks: int = 6000
     clone_timeout_seconds: int = 120

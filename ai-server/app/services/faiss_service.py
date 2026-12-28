@@ -33,7 +33,8 @@ _RRF_K = 60
 @dataclass(frozen=True)
 class SearchHit:
     chunk: CodeChunk
-    similarity: float
+    # 임베딩하지 않은 테스트와 예제는 None
+    similarity: float | None
 
 
 def tokenize(text: str) -> list[str]:
@@ -80,7 +81,11 @@ class KeywordIndex:
 
 
 class CodeIndex:
-    """저장소 하나의 검색 인덱스"""
+    """저장소 하나의 검색 인덱스
+
+    임베딩한 조각을 앞에 두어 벡터 번호와 조각 번호가 같다. 뒤에 남은 조각은
+    키워드로만 찾는다.
+    """
 
     def __init__(
         self,
@@ -106,8 +111,10 @@ class CodeIndex:
 
         두 점수는 단위가 달라 더할 수 없으므로 순위만 쓰는 RRF로 합친다.
         """
-        candidates = min(max(top_k * 5, 50), len(self.chunks))
-        similarities, ids = self._index.search(query_vector, candidates)
+        candidates = max(top_k * 5, 50)
+        similarities, ids = self._index.search(
+            query_vector, min(candidates, self._index.ntotal)
+        )
         rankings = [[int(i) for i in ids[0] if i >= 0]]
         if keywords:
             rankings.append(self._keyword_index().search(keywords, candidates))
@@ -121,7 +128,7 @@ class CodeIndex:
         hits = []
         for index in sorted(scores, key=scores.__getitem__, reverse=True)[:top_k]:
             similarity = known.get(index)
-            if similarity is None:
+            if similarity is None and index < self._index.ntotal:
                 similarity = float(self._index.reconstruct(index) @ query_vector[0])
             hits.append(SearchHit(self.chunks[index], similarity))
         return hits
@@ -131,7 +138,7 @@ class CodeIndex:
         vectors = self._index.reconstruct_n(0, self._index.ntotal)
         return {
             content_key(chunk): vector
-            for chunk, vector in zip(self.chunks, vectors, strict=True)
+            for chunk, vector in zip(self.chunks, vectors, strict=False)
         }
 
     def _keyword_index(self) -> KeywordIndex:
@@ -225,6 +232,16 @@ class IndexStore:
         finally:
             shutil.rmtree(staging, ignore_errors=True)
             shutil.rmtree(previous, ignore_errors=True)
+
+    def save_documents(self, repository: RepositoryRef, index: CodeIndex) -> None:
+        """문서에 더한 요약을 저장한다. 그사이 인덱스가 바뀌었으면 저장하지 않는다."""
+        path = repository.path_in(self._root)
+        with self._lock:
+            if self.commit_of(repository) != index.commit:
+                return
+            staging = path / "documents.json.new"
+            _write_json(staging, index.documents)
+            staging.replace(path / "documents.json")
 
     @staticmethod
     def _read(path: Path, commit: str) -> CodeIndex:

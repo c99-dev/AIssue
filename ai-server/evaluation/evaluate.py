@@ -4,11 +4,12 @@
       python -m evaluation.evaluate              측정하고 results.json에 저장한다
 
 이슈마다 PR이 고치기 전 커밋의 코드를 검색하므로 정답이 코드에 섞이지 않는다.
-네 방식은 같은 파일, 같은 모델, 같은 검색 문장을 쓴다.
+모두 같은 파일, 같은 모델, 같은 검색 문장을 쓴다.
 - legacy: 2025년 방식. 코드만 임베딩하고 질의의 기호를 지운다
 - vector: 파일 경로와 코드를 함께 임베딩하고 질의를 그대로 쓴다
 - keyword: 식별자를 나눠 찾는 BM25 검색
-- hybrid: vector와 keyword의 순위를 합친다. 서비스에서 쓰는 방식이다
+- hybrid-full: vector와 keyword의 순위를 합친다
+- hybrid: hybrid-full에서 테스트와 예제를 임베딩하지 않는다. 서비스에서 쓰는 방식이다
 """
 
 import argparse
@@ -28,7 +29,11 @@ import numpy as np
 from dotenv import load_dotenv
 
 from app.core.config import Config
-from app.services.document_loader import CodeChunk, DocumentLoader
+from app.services.document_loader import (
+    CodeChunk,
+    DocumentLoader,
+    split_supporting,
+)
 from app.services.embeddings import CodeEmbedder, normalize
 from app.services.faiss_service import CodeIndex, KeywordIndex
 from app.services.gemini_service import GeminiService
@@ -36,7 +41,7 @@ from app.services.issue_analyzer import search_query
 from evaluation.cases import Case, checkout, load_cases
 
 RESULTS = Path(__file__).with_name("results.json")
-MODES = ("legacy", "vector", "keyword", "hybrid")
+MODES = ("legacy", "vector", "keyword", "hybrid-full", "hybrid")
 LEGACY_OVERLAP = 500
 FILE_RANKS = (1, 3, 5)
 
@@ -140,18 +145,30 @@ class Evaluator:
             vectors = self._embed_raw([chunk.content for chunk in legacy])
             question = self._embed_raw([legacy_preprocess(query)])
             results["legacy"] = _search(legacy, vectors, question, self._top_k)
-        if "vector" in modes or "hybrid" in modes:
-            vectors = self._embedder.embed_documents(
-                [(chunk.path, chunk.content) for chunk in chunks]
-            )
+        if "vector" in modes or "hybrid-full" in modes:
+            vectors = self._embed_chunks(chunks)
             question = self._embedder.embed_query(query)
             if "vector" in modes:
                 results["vector"] = _search(chunks, vectors, question, self._top_k)
-            if "hybrid" in modes:
-                results["hybrid"] = _search(
+            if "hybrid-full" in modes:
+                results["hybrid-full"] = _search(
                     chunks, vectors, question, self._top_k, f"{issue}\n{query}"
                 )
+        if "hybrid" in modes:
+            main, rest = split_supporting(chunks)
+            results["hybrid"] = _search(
+                main + rest,
+                self._embed_chunks(main),
+                self._embedder.embed_query(query),
+                self._top_k,
+                f"{issue}\n{query}",
+            )
         return {mode: distinct(paths) for mode, paths in results.items()}
+
+    def _embed_chunks(self, chunks: list[CodeChunk]) -> np.ndarray:
+        return self._embedder.embed_documents(
+            [(chunk.path, chunk.content) for chunk in chunks]
+        )
 
     def _embed_raw(self, texts: list[str]) -> np.ndarray:
         vectors = []
@@ -249,7 +266,7 @@ def main() -> None:
     }
     for mode, values in summary.items():
         print(
-            f"{mode:8}", "  ".join(f"{name} {value}" for name, value in values.items())
+            f"{mode:12}", "  ".join(f"{name} {value}" for name, value in values.items())
         )
     if modes == MODES and not options.repository:
         result = {

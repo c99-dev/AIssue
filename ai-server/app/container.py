@@ -58,6 +58,6 @@ def build_services(
         search=search,
         issues=IssueAnalyzer(gemini, search),
         chat=RepositoryContextService(gemini, search),
-        readme=ReadmeSummarizer(gemini),
+        readme=ReadmeSummarizer(gemini, indexes),
         translator=Translator(gemini),
     )

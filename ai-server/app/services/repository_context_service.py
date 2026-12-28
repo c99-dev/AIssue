@@ -6,10 +6,10 @@ from app.services.gemini_service import GeminiService
 from app.services.search_service import SearchService
 
 CONTEXT_CHUNKS = 6
-HISTORY_MESSAGES = 6
-HISTORY_CHARS = 2_000
-# 라이선스 전문은 길고 형식이 정해져 있어 앞부분만으로 종류를 알 수 있다.
-DOCUMENT_CHARS = {"README": 15_000, "CONTRIBUTING": 15_000, "LICENSE": 2_000}
+HISTORY_MESSAGES = 4
+HISTORY_CHARS = 1_000
+# 질문마다 함께 보내므로 길이가 곧 비용이다. 라이선스는 앞부분만으로 종류를 알 수 있다.
+DOCUMENT_CHARS = {"README": 8_000, "CONTRIBUTING": 6_000, "LICENSE": 1_000}
 
 
 class RepositoryContextService:
