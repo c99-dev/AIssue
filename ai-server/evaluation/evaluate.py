@@ -58,7 +58,7 @@ class CachedGemini(GeminiService):
         )
         self.missing: dict[str, str] = {}
 
-    def embed(self, texts, task_type=None):
+    def embed(self, texts, task_type=None, *, attempts=0):
         dimension = self._config.embedding_dimension
         vectors = []
         for text in texts:

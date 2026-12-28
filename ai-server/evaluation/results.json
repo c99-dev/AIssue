@@ -1,0 +1,917 @@
+{
+  "measured_at": "2026-12-28",
+  "llm_model": "gemini-3.5-flash-lite",
+  "embedding_model": "gemini-embedding-2",
+  "embedding_dimension": 768,
+  "top_k_chunks": 10,
+  "summary": {
+    "legacy": {
+      "cases": 116,
+      "hit@1": 0.362,
+      "hit@3": 0.612,
+      "hit@5": 0.724,
+      "mrr": 0.506
+    },
+    "vector": {
+      "cases": 116,
+      "hit@1": 0.483,
+      "hit@3": 0.759,
+      "hit@5": 0.819,
+      "mrr": 0.624
+    },
+    "keyword": {
+      "cases": 116,
+      "hit@1": 0.517,
+      "hit@3": 0.716,
+      "hit@5": 0.828,
+      "mrr": 0.638
+    },
+    "hybrid": {
+      "cases": 116,
+      "hit@1": 0.534,
+      "hit@3": 0.853,
+      "hit@5": 0.905,
+      "mrr": 0.693
+    }
+  },
+  "by_repository": {
+    "pallets/click": {
+      "legacy": {
+        "cases": 20,
+        "hit@1": 0.3,
+        "hit@3": 0.6,
+        "hit@5": 0.65,
+        "mrr": 0.423
+      },
+      "vector": {
+        "cases": 20,
+        "hit@1": 0.5,
+        "hit@3": 0.65,
+        "hit@5": 0.7,
+        "mrr": 0.584
+      },
+      "keyword": {
+        "cases": 20,
+        "hit@1": 0.3,
+        "hit@3": 0.65,
+        "hit@5": 0.8,
+        "mrr": 0.502
+      },
+      "hybrid": {
+        "cases": 20,
+        "hit@1": 0.4,
+        "hit@3": 0.75,
+        "hit@5": 0.8,
+        "mrr": 0.588
+      }
+    },
+    "encode/httpx": {
+      "legacy": {
+        "cases": 20,
+        "hit@1": 0.25,
+        "hit@3": 0.55,
+        "hit@5": 0.75,
+        "mrr": 0.422
+      },
+      "vector": {
+        "cases": 20,
+        "hit@1": 0.4,
+        "hit@3": 0.85,
+        "hit@5": 0.9,
+        "mrr": 0.613
+      },
+      "keyword": {
+        "cases": 20,
+        "hit@1": 0.45,
+        "hit@3": 0.65,
+        "hit@5": 0.75,
+        "mrr": 0.58
+      },
+      "hybrid": {
+        "cases": 20,
+        "hit@1": 0.5,
+        "hit@3": 0.85,
+        "hit@5": 0.9,
+        "mrr": 0.671
+      }
+    },
+    "psf/requests": {
+      "legacy": {
+        "cases": 20,
+        "hit@1": 0.45,
+        "hit@3": 0.6,
+        "hit@5": 0.7,
+        "mrr": 0.572
+      },
+      "vector": {
+        "cases": 20,
+        "hit@1": 0.75,
+        "hit@3": 0.8,
+        "hit@5": 0.9,
+        "mrr": 0.797
+      },
+      "keyword": {
+        "cases": 20,
+        "hit@1": 0.4,
+        "hit@3": 0.6,
+        "hit@5": 0.75,
+        "mrr": 0.529
+      },
+      "hybrid": {
+        "cases": 20,
+        "hit@1": 0.6,
+        "hit@3": 0.9,
+        "hit@5": 0.9,
+        "mrr": 0.733
+      }
+    },
+    "axios/axios": {
+      "legacy": {
+        "cases": 20,
+        "hit@1": 0.5,
+        "hit@3": 0.75,
+        "hit@5": 0.85,
+        "mrr": 0.639
+      },
+      "vector": {
+        "cases": 20,
+        "hit@1": 0.65,
+        "hit@3": 0.75,
+        "hit@5": 0.8,
+        "mrr": 0.72
+      },
+      "keyword": {
+        "cases": 20,
+        "hit@1": 0.7,
+        "hit@3": 0.8,
+        "hit@5": 0.85,
+        "mrr": 0.762
+      },
+      "hybrid": {
+        "cases": 20,
+        "hit@1": 0.55,
+        "hit@3": 0.8,
+        "hit@5": 0.95,
+        "mrr": 0.708
+      }
+    },
+    "expressjs/express": {
+      "legacy": {
+        "cases": 16,
+        "hit@1": 0.312,
+        "hit@3": 0.562,
+        "hit@5": 0.625,
+        "mrr": 0.46
+      },
+      "vector": {
+        "cases": 16,
+        "hit@1": 0.188,
+        "hit@3": 0.625,
+        "hit@5": 0.75,
+        "mrr": 0.393
+      },
+      "keyword": {
+        "cases": 16,
+        "hit@1": 0.625,
+        "hit@3": 0.875,
+        "hit@5": 1.0,
+        "mrr": 0.76
+      },
+      "hybrid": {
+        "cases": 16,
+        "hit@1": 0.562,
+        "hit@3": 0.938,
+        "hit@5": 1.0,
+        "mrr": 0.742
+      }
+    },
+    "gin-gonic/gin": {
+      "legacy": {
+        "cases": 20,
+        "hit@1": 0.35,
+        "hit@3": 0.6,
+        "hit@5": 0.75,
+        "mrr": 0.512
+      },
+      "vector": {
+        "cases": 20,
+        "hit@1": 0.35,
+        "hit@3": 0.85,
+        "hit@5": 0.85,
+        "mrr": 0.59
+      },
+      "keyword": {
+        "cases": 20,
+        "hit@1": 0.65,
+        "hit@3": 0.75,
+        "hit@5": 0.85,
+        "mrr": 0.717
+      },
+      "hybrid": {
+        "cases": 20,
+        "hit@1": 0.6,
+        "hit@3": 0.9,
+        "hit@5": 0.9,
+        "mrr": 0.725
+      }
+    }
+  },
+  "ranks": {
+    "pallets/click#2110": {
+      "keyword": 1,
+      "legacy": null,
+      "vector": 7,
+      "hybrid": 1
+    },
+    "pallets/click#3822": {
+      "keyword": 1,
+      "legacy": 3,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "pallets/click#3802": {
+      "keyword": 6,
+      "legacy": null,
+      "vector": 5,
+      "hybrid": 6
+    },
+    "pallets/click#2869": {
+      "keyword": 3,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 2
+    },
+    "pallets/click#2582": {
+      "keyword": 3,
+      "legacy": 1,
+      "vector": 3,
+      "hybrid": 3
+    },
+    "pallets/click#3571": {
+      "keyword": 2,
+      "legacy": 2,
+      "vector": 1,
+      "hybrid": 2
+    },
+    "pallets/click#2819": {
+      "keyword": 4,
+      "legacy": 3,
+      "vector": 6,
+      "hybrid": 2
+    },
+    "pallets/click#3572": {
+      "keyword": 7,
+      "legacy": 5,
+      "vector": 3,
+      "hybrid": 2
+    },
+    "pallets/click#3612": {
+      "keyword": 3,
+      "legacy": 10,
+      "vector": null,
+      "hybrid": null
+    },
+    "pallets/click#2877": {
+      "keyword": 1,
+      "legacy": 3,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "pallets/click#2672": {
+      "keyword": 3,
+      "legacy": 3,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "pallets/click#1272": {
+      "keyword": 4,
+      "legacy": null,
+      "vector": null,
+      "hybrid": 4
+    },
+    "pallets/click#3449": {
+      "keyword": 7,
+      "legacy": null,
+      "vector": null,
+      "hybrid": null
+    },
+    "pallets/click#3059": {
+      "keyword": 2,
+      "legacy": null,
+      "vector": 1,
+      "hybrid": 2
+    },
+    "pallets/click#2986": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "pallets/click#2899": {
+      "keyword": null,
+      "legacy": null,
+      "vector": null,
+      "hybrid": null
+    },
+    "pallets/click#3487": {
+      "keyword": 1,
+      "legacy": 3,
+      "vector": 2,
+      "hybrid": 2
+    },
+    "pallets/click#3458": {
+      "keyword": 2,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "pallets/click#2994": {
+      "keyword": 4,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "pallets/click#3277": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "encode/httpx#3411": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "encode/httpx#3140": {
+      "keyword": 1,
+      "legacy": null,
+      "vector": 2,
+      "hybrid": 2
+    },
+    "encode/httpx#2810": {
+      "keyword": null,
+      "legacy": 4,
+      "vector": 3,
+      "hybrid": 4
+    },
+    "encode/httpx#2883": {
+      "keyword": 1,
+      "legacy": 2,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "encode/httpx#2985": {
+      "keyword": 1,
+      "legacy": null,
+      "vector": 3,
+      "hybrid": 2
+    },
+    "encode/httpx#1434": {
+      "keyword": 7,
+      "legacy": 4,
+      "vector": 3,
+      "hybrid": 3
+    },
+    "encode/httpx#2794": {
+      "keyword": null,
+      "legacy": 1,
+      "vector": 2,
+      "hybrid": null
+    },
+    "encode/httpx#2721": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 2,
+      "hybrid": 1
+    },
+    "encode/httpx#2715": {
+      "keyword": 4,
+      "legacy": 3,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "encode/httpx#2694": {
+      "keyword": 1,
+      "legacy": null,
+      "vector": null,
+      "hybrid": 1
+    },
+    "encode/httpx#2670": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "encode/httpx#2666": {
+      "keyword": 2,
+      "legacy": 4,
+      "vector": 2,
+      "hybrid": 2
+    },
+    "encode/httpx#2042": {
+      "keyword": 2,
+      "legacy": 3,
+      "vector": 2,
+      "hybrid": 1
+    },
+    "encode/httpx#2536": {
+      "keyword": 1,
+      "legacy": 5,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "encode/httpx#746": {
+      "keyword": 5,
+      "legacy": null,
+      "vector": 4,
+      "hybrid": 3
+    },
+    "encode/httpx#2491": {
+      "keyword": null,
+      "legacy": null,
+      "vector": null,
+      "hybrid": null
+    },
+    "encode/httpx#2462": {
+      "keyword": 2,
+      "legacy": 2,
+      "vector": 2,
+      "hybrid": 1
+    },
+    "encode/httpx#2422": {
+      "keyword": null,
+      "legacy": 2,
+      "vector": 1,
+      "hybrid": 2
+    },
+    "encode/httpx#2069": {
+      "keyword": 1,
+      "legacy": 3,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "encode/httpx#2249": {
+      "keyword": 2,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 2
+    },
+    "psf/requests#7434": {
+      "keyword": 5,
+      "legacy": 2,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "psf/requests#7432": {
+      "keyword": 3,
+      "legacy": 2,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "psf/requests#4795": {
+      "keyword": 5,
+      "legacy": 2,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "psf/requests#7375": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "psf/requests#6810": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "psf/requests#7219": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "psf/requests#6813": {
+      "keyword": 3,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 2
+    },
+    "psf/requests#6859": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 3
+    },
+    "psf/requests#6715": {
+      "keyword": 2,
+      "legacy": 8,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "psf/requests#6643": {
+      "keyword": null,
+      "legacy": null,
+      "vector": 4,
+      "hybrid": 2
+    },
+    "psf/requests#6159": {
+      "keyword": 6,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 2
+    },
+    "psf/requests#6332": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "psf/requests#6071": {
+      "keyword": 1,
+      "legacy": null,
+      "vector": null,
+      "hybrid": null
+    },
+    "psf/requests#6027": {
+      "keyword": null,
+      "legacy": 6,
+      "vector": 3,
+      "hybrid": null
+    },
+    "psf/requests#5984": {
+      "keyword": 5,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "psf/requests#5850": {
+      "keyword": null,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 3
+    },
+    "psf/requests#5767": {
+      "keyword": 1,
+      "legacy": 4,
+      "vector": 6,
+      "hybrid": 1
+    },
+    "psf/requests#5710": {
+      "keyword": 1,
+      "legacy": 7,
+      "vector": 5,
+      "hybrid": 1
+    },
+    "psf/requests#5223": {
+      "keyword": 2,
+      "legacy": 4,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "psf/requests#5667": {
+      "keyword": 7,
+      "legacy": null,
+      "vector": 1,
+      "hybrid": 2
+    },
+    "axios/axios#11554": {
+      "keyword": 2,
+      "legacy": 3,
+      "vector": null,
+      "hybrid": 2
+    },
+    "axios/axios#11533": {
+      "keyword": 4,
+      "legacy": 6,
+      "vector": null,
+      "hybrid": 5
+    },
+    "axios/axios#11523": {
+      "keyword": null,
+      "legacy": 3,
+      "vector": 1,
+      "hybrid": 2
+    },
+    "axios/axios#4836": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "axios/axios#11440": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "axios/axios#11432": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "axios/axios#11407": {
+      "keyword": 1,
+      "legacy": 9,
+      "vector": 4,
+      "hybrid": 4
+    },
+    "axios/axios#11403": {
+      "keyword": 2,
+      "legacy": 2,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "axios/axios#11145": {
+      "keyword": null,
+      "legacy": 4,
+      "vector": 1,
+      "hybrid": 2
+    },
+    "axios/axios#11160": {
+      "keyword": null,
+      "legacy": null,
+      "vector": null,
+      "hybrid": null
+    },
+    "axios/axios#11192": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "axios/axios#10826": {
+      "keyword": 1,
+      "legacy": 4,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "axios/axios#11131": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 2,
+      "hybrid": 2
+    },
+    "axios/axios#11116": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "axios/axios#6796": {
+      "keyword": 1,
+      "legacy": 3,
+      "vector": 7,
+      "hybrid": 5
+    },
+    "axios/axios#11114": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "axios/axios#11108": {
+      "keyword": 1,
+      "legacy": 2,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "axios/axios#11070": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 2,
+      "hybrid": 2
+    },
+    "axios/axios#11066": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "axios/axios#4954": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "expressjs/express#7365": {
+      "keyword": 2,
+      "legacy": 6,
+      "vector": 2,
+      "hybrid": 2
+    },
+    "expressjs/express#6935": {
+      "keyword": 1,
+      "legacy": 6,
+      "vector": 3,
+      "hybrid": 1
+    },
+    "expressjs/express#6896": {
+      "keyword": 3,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "expressjs/express#6462": {
+      "keyword": 2,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 5
+    },
+    "expressjs/express#6391": {
+      "keyword": 4,
+      "legacy": null,
+      "vector": null,
+      "hybrid": 2
+    },
+    "expressjs/express#2294": {
+      "keyword": 1,
+      "legacy": 6,
+      "vector": null,
+      "hybrid": 3
+    },
+    "expressjs/express#5640": {
+      "keyword": 1,
+      "legacy": 3,
+      "vector": 3,
+      "hybrid": 1
+    },
+    "expressjs/express#5058": {
+      "keyword": 1,
+      "legacy": null,
+      "vector": null,
+      "hybrid": 3
+    },
+    "expressjs/express#2729": {
+      "keyword": 1,
+      "legacy": 2,
+      "vector": 3,
+      "hybrid": 1
+    },
+    "expressjs/express#4592": {
+      "keyword": 4,
+      "legacy": 5,
+      "vector": 5,
+      "hybrid": 2
+    },
+    "expressjs/express#4204": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "expressjs/express#1826": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 3,
+      "hybrid": 1
+    },
+    "expressjs/express#1734": {
+      "keyword": 3,
+      "legacy": 1,
+      "vector": 2,
+      "hybrid": 1
+    },
+    "expressjs/express#1557": {
+      "keyword": 1,
+      "legacy": null,
+      "vector": null,
+      "hybrid": 2
+    },
+    "expressjs/express#1419": {
+      "keyword": 1,
+      "legacy": 2,
+      "vector": 4,
+      "hybrid": 1
+    },
+    "expressjs/express#1449": {
+      "keyword": 1,
+      "legacy": 3,
+      "vector": 2,
+      "hybrid": 1
+    },
+    "gin-gonic/gin#5051": {
+      "keyword": 2,
+      "legacy": 2,
+      "vector": 2,
+      "hybrid": 2
+    },
+    "gin-gonic/gin#3134": {
+      "keyword": 1,
+      "legacy": 6,
+      "vector": 3,
+      "hybrid": 2
+    },
+    "gin-gonic/gin#5016": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "gin-gonic/gin#4983": {
+      "keyword": 4,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "gin-gonic/gin#3937": {
+      "keyword": null,
+      "legacy": 4,
+      "vector": null,
+      "hybrid": null
+    },
+    "gin-gonic/gin#4899": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "gin-gonic/gin#3038": {
+      "keyword": 3,
+      "legacy": null,
+      "vector": 7,
+      "hybrid": 1
+    },
+    "gin-gonic/gin#4877": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 2
+    },
+    "gin-gonic/gin#4853": {
+      "keyword": 1,
+      "legacy": 2,
+      "vector": 3,
+      "hybrid": 3
+    },
+    "gin-gonic/gin#4851": {
+      "keyword": 1,
+      "legacy": 2,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "gin-gonic/gin#1973": {
+      "keyword": 1,
+      "legacy": null,
+      "vector": 2,
+      "hybrid": 1
+    },
+    "gin-gonic/gin#4721": {
+      "keyword": null,
+      "legacy": null,
+      "vector": null,
+      "hybrid": null
+    },
+    "gin-gonic/gin#4818": {
+      "keyword": 4,
+      "legacy": null,
+      "vector": 1,
+      "hybrid": 3
+    },
+    "gin-gonic/gin#3605": {
+      "keyword": null,
+      "legacy": 1,
+      "vector": 2,
+      "hybrid": 3
+    },
+    "gin-gonic/gin#4760": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 1,
+      "hybrid": 1
+    },
+    "gin-gonic/gin#4594": {
+      "keyword": 1,
+      "legacy": 2,
+      "vector": 2,
+      "hybrid": 1
+    },
+    "gin-gonic/gin#4622": {
+      "keyword": 1,
+      "legacy": 4,
+      "vector": 2,
+      "hybrid": 1
+    },
+    "gin-gonic/gin#2088": {
+      "keyword": 1,
+      "legacy": 3,
+      "vector": 2,
+      "hybrid": 1
+    },
+    "gin-gonic/gin#4688": {
+      "keyword": 1,
+      "legacy": 1,
+      "vector": 2,
+      "hybrid": 1
+    },
+    "gin-gonic/gin#4638": {
+      "keyword": 1,
+      "legacy": 4,
+      "vector": 2,
+      "hybrid": 1
+    }
+  }
+}
