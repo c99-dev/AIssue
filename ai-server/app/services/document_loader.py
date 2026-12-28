@@ -151,8 +151,13 @@ class DocumentLoader:
 
         chunks = []
         for document in splitter.create_documents([text]):
-            start_line = text.count("\n", 0, document.metadata["start_index"]) + 1
+            start = document.metadata["start_index"]
+            start_line = text.count("\n", 0, start) + 1
+            # 분할기가 지운 첫 줄의 들여쓰기를 되돌린다.
+            indent = text[text.rfind("\n", 0, start) + 1 : start]
             content = document.page_content
+            if indent.isspace():
+                content = indent + content
             chunks.append(
                 CodeChunk(path, start_line, start_line + content.count("\n"), content)
             )

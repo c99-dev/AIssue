@@ -14,6 +14,9 @@ def create_app(config: Config | None = None, services: Services | None = None) -
         level=config.log_level,
         format="%(asctime)s %(levelname)s %(name)s - %(message)s",
     )
+    # 외부 API를 부를 때마다 남는 기록은 줄인다.
+    for name in ("google_genai", "httpx", "httpx2"):
+        logging.getLogger(name).setLevel(logging.WARNING)
 
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
