@@ -1,243 +1,257 @@
-import config from '../config.js';
-import { AppError, badRequest, notFound } from '../utils/errors.js';
+// 사용자의 토큰으로 공개 저장소와 이슈를 읽는다.
+import { assertFound, get, query } from './githubApi.js';
 
-const TIMEOUT_MS = 15_000;
-const ISSUES_PER_PAGE = 100;
-const MAX_ISSUE_PAGES = 5;
+const ISSUES_PER_PAGE = 20;
+const MAX_POLICY_DOCUMENTS = 8;
+// 관리자의 댓글로 볼 관계
+const MAINTAINERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+const BEGINNER_LABELS = '"good first issue","good-first-issue","help wanted"';
 
-async function send(url, options) {
-  try {
-    return await fetch(url, {
-      ...options,
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-  } catch (error) {
-    throw new AppError(502, 'GITHUB_UNAVAILABLE', 'GitHub에 연결하지 못했습니다.', {
-      cause: error,
-    });
-  }
+const REPOSITORY_FIELDS = `
+  databaseId nameWithOwner description url isPrivate isArchived isDisabled diskUsage
+  stargazerCount licenseInfo { spdxId }`;
+const LABEL_FIELDS = 'labels(first: 20) { nodes { name color } }';
+const PULL_REQUEST_FIELDS = `
+  __typename ... on PullRequest {
+    number title state url updatedAt author { login } repository { nameWithOwner }
+  }`;
+
+function toRepository(data) {
+  return {
+    githubRepoId: data.databaseId,
+    fullName: data.nameWithOwner,
+    description: data.description?.trim() || null,
+    htmlUrl: data.url,
+    star: data.stargazerCount,
+    licenseSpdxId: data.licenseInfo?.spdxId ?? null,
+    // GitHub은 KB 단위로 알려 준다.
+    sizeMb: (data.diskUsage ?? 0) / 1024,
+    isPrivate: data.isPrivate,
+    isArchived: data.isArchived,
+    isDisabled: data.isDisabled,
+  };
 }
 
-// GitHub API 응답 코드를 화면이 구분할 수 있는 오류로 바꾼다.
-function toError(response) {
-  if (response.status === 401) {
-    return new AppError(
-      401,
-      'GITHUB_AUTH_REQUIRED',
-      'GitHub 인증이 만료되었습니다. 다시 로그인해주세요.'
-    );
-  }
-  if (response.status === 404 || response.status === 451) {
-    return notFound(
-      'GitHub에서 찾을 수 없습니다. 주소와 공개 여부를 확인해주세요.',
-      'REPOSITORY_NOT_FOUND'
-    );
-  }
-  if (
-    response.status === 429 ||
-    (response.status === 403 &&
-      (response.headers.get('x-ratelimit-remaining') === '0' ||
-        response.headers.has('retry-after')))
-  ) {
-    return new AppError(
-      429,
-      'GITHUB_RATE_LIMIT_EXCEEDED',
-      'GitHub API 사용 한도에 도달했습니다. 잠시 후 다시 시도해주세요.'
-    );
-  }
-  if (response.status === 403) {
-    return new AppError(
-      403,
-      'REPOSITORY_ACCESS_DENIED',
-      '저장소에 접근할 권한이 없습니다.'
-    );
-  }
-  return new AppError(
-    502,
-    'GITHUB_UNAVAILABLE',
-    `GitHub 조회에 실패했습니다. (${response.status})`
-  );
-}
-
-async function get(path, accessToken) {
-  const response = await send(`${config.github.apiUrl}${path}`, {
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'AIssue',
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
-  if (!response.ok) throw toError(response);
-  return response.json();
-}
-
-// 파일이 없는 경우만 null로 바꾸고 다른 오류는 그대로 알린다.
-async function getOrNull(path, accessToken) {
-  try {
-    return await get(path, accessToken);
-  } catch (error) {
-    if (error.status === 404) return null;
-    throw error;
-  }
-}
-
-// OAuth 인증 코드를 사용자 토큰으로 바꾼다.
-async function getAccessToken(code) {
-  const { clientId, clientSecret, redirectUri, oauthUrl } = config.github;
-  const response = await send(`${oauthUrl}/access_token`, {
-    method: 'POST',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      client_id: clientId,
-      client_secret: clientSecret,
-      redirect_uri: redirectUri,
-      code,
-    }),
-  });
-  // 코드가 잘못되면 GitHub은 200과 함께 error 필드를 돌려준다.
-  const data = response.ok ? await response.json() : {};
-  if (!data.access_token) {
-    throw badRequest(
-      'GitHub 로그인이 만료되었거나 취소되었습니다. 다시 로그인해주세요.',
-      'OAUTH_FAILED'
-    );
-  }
-  return data.access_token;
-}
-
-async function getUser(accessToken) {
-  return get('/user', accessToken);
-}
-
-async function getPrimaryEmail(accessToken) {
-  const emails = await get('/user/emails', accessToken);
-  return emails.find((item) => item.primary && item.verified)?.email ?? null;
-}
+const toLabels = (labels) =>
+  labels.nodes.map(({ name, color }) => ({ name, color: `#${color}` }));
 
 async function getRepository(owner, name, accessToken) {
-  const data = await get(`/repos/${owner}/${name}`, accessToken);
-  return {
-    githubRepoId: data.id,
-    fullName: data.full_name,
-    description: data.description?.trim() || null,
-    htmlUrl: data.html_url,
-    defaultBranch: data.default_branch,
-    licenseSpdxId: data.license?.spdx_id ?? null,
-    star: data.stargazers_count,
-    fork: data.forks_count,
-    openCount: data.open_issues_count,
-    // GitHub은 KB 단위로 알려 준다.
-    sizeMb: data.size / 1024,
-    isPrivate: data.private,
-    isArchived: data.archived,
-    isDisabled: data.disabled,
-  };
-}
-
-async function getLanguages(fullName, accessToken) {
-  const data = await get(`/repos/${fullName}/languages`, accessToken);
-  const total = Object.values(data).reduce((sum, bytes) => sum + bytes, 0);
-  return Object.entries(data).map(([name, bytes]) => ({
-    name,
-    bytes,
-    percentage: total > 0 ? (bytes / total) * 100 : 0,
-  }));
-}
-
-async function getReadmePath(fullName, accessToken) {
-  const data = await getOrNull(`/repos/${fullName}/readme`, accessToken);
-  return data?.path ?? null;
-}
-
-async function getLicensePath(fullName, accessToken) {
-  const data = await getOrNull(`/repos/${fullName}/license`, accessToken);
-  return data?.path ?? null;
-}
-
-function toIssue(data) {
-  return {
-    githubIssueId: data.id,
-    githubIssueNumber: data.number,
-    title: data.title,
-    body: data.body ?? '',
-    // 탈퇴한 사용자의 이슈에는 작성자가 없다.
-    author: data.user?.login ?? null,
-    state: data.state,
-    labels: data.labels.map(({ name, color }) => ({ name, color: `#${color}` })),
-    htmlUrl: data.html_url,
-    createdAt: new Date(data.created_at),
-    updatedAt: new Date(data.updated_at),
-  };
-}
-
-// 열린 이슈를 최신순으로 가져온다. isComplete가 true면 빠진 이슈가 없다.
-async function getOpenIssues(fullName, accessToken) {
-  const issues = [];
-  for (let page = 1; page <= MAX_ISSUE_PAGES; page += 1) {
-    const items = await get(
-      `/repos/${fullName}/issues?state=open&per_page=${ISSUES_PER_PAGE}&page=${page}`,
-      accessToken
-    );
-    // 이슈 API는 PR도 함께 돌려준다.
-    issues.push(...items.filter((item) => !item.pull_request).map(toIssue));
-    if (items.length < ISSUES_PER_PAGE) return { issues, isComplete: true };
-  }
-  return { issues, isComplete: false };
-}
-
-async function getIssueComments(fullName, issueNumber, accessToken) {
-  const comments = await get(
-    `/repos/${fullName}/issues/${issueNumber}/comments?per_page=100`,
+  const { repository } = await query(
+    `query ($owner: String!, $name: String!) {
+      repository(owner: $owner, name: $name) {
+        ${REPOSITORY_FIELDS}
+        languages(first: 5, orderBy: { field: SIZE, direction: DESC }) {
+          totalSize edges { size node { name } }
+        }
+      }
+    }`,
+    { owner, name },
     accessToken
   );
-  return comments.map((comment) => ({
-    commentId: comment.id,
-    author: comment.user?.login ?? null,
-    body: comment.body ?? '',
-    createdAt: comment.created_at,
-  }));
+  const { languages, ...data } = assertFound(repository);
+  return {
+    ...toRepository(data),
+    languages: languages.edges.map(({ size, node }) => ({
+      name: node.name,
+      percentage: (size / languages.totalSize) * 100,
+    })),
+  };
 }
 
-// 토큰 하나(token) 또는 앱 연동 전체(grant)를 GitHub에서 취소한다.
-async function revoke(target, accessToken) {
-  const { clientId, clientSecret, apiUrl } = config.github;
-  const credentials = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
-  const response = await send(`${apiUrl}/applications/${clientId}/${target}`, {
-    method: 'DELETE',
-    headers: {
-      Accept: 'application/vnd.github+json',
-      'Content-Type': 'application/json',
-      'User-Agent': 'AIssue',
-      Authorization: `Basic ${credentials}`,
+// 담당자도 연결된 PR도 없는 열린 이슈를 최신순으로 찾는다.
+async function searchAvailableIssues(fullName, { isBeginner, cursor }, accessToken) {
+  const conditions = [
+    `repo:${fullName}`,
+    'is:issue is:open no:assignee -linked:pr sort:created-desc',
+    ...(isBeginner ? [`label:${BEGINNER_LABELS}`] : []),
+  ];
+  const { search } = await query(
+    `query ($search: String!, $size: Int!, $cursor: String) {
+      search(query: $search, type: ISSUE, first: $size, after: $cursor) {
+        issueCount
+        pageInfo { hasNextPage endCursor }
+        nodes { ... on Issue {
+          number title createdAt author { login } ${LABEL_FIELDS} comments { totalCount }
+        } }
+      }
+    }`,
+    { search: conditions.join(' '), size: ISSUES_PER_PAGE, cursor },
+    accessToken
+  );
+  return {
+    totalCount: search.issueCount,
+    nextCursor: search.pageInfo.hasNextPage ? search.pageInfo.endCursor : null,
+    issues: search.nodes.map((issue) => ({
+      number: issue.number,
+      title: issue.title,
+      author: issue.author?.login ?? null,
+      labels: toLabels(issue.labels),
+      commentCount: issue.comments.totalCount,
+      createdAt: issue.createdAt,
+    })),
+  };
+}
+
+// 이슈와 최근 댓글, 이슈를 고치거나 언급한 같은 저장소의 PR
+async function getIssue(owner, name, number, accessToken) {
+  const { repository } = await query(
+    `query ($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) {
+        ${REPOSITORY_FIELDS}
+        issueOrPullRequest(number: $number) { ... on Issue {
+          fullDatabaseId number title body state url createdAt updatedAt
+          author { login }
+          ${LABEL_FIELDS}
+          assignees(first: 5) { nodes { login } }
+          comments(last: 100) { nodes {
+            fullDatabaseId author { login } authorAssociation body createdAt isMinimized
+          } }
+          timelineItems(last: 100, itemTypes: [CROSS_REFERENCED_EVENT, CONNECTED_EVENT]) {
+            nodes {
+              __typename
+              ... on CrossReferencedEvent { willCloseTarget source { ${PULL_REQUEST_FIELDS} } }
+              ... on ConnectedEvent { subject { ${PULL_REQUEST_FIELDS} } }
+            }
+          }
+        } }
+      }
+    }`,
+    { owner, name, number },
+    accessToken
+  );
+  const { issueOrPullRequest, ...data } = assertFound(repository);
+  // PR 번호면 이슈의 항목이 하나도 없는 객체가 온다.
+  const issue = assertFound(issueOrPullRequest?.number && issueOrPullRequest);
+  return {
+    repository: toRepository(data),
+    issue: {
+      githubIssueId: issue.fullDatabaseId,
+      githubIssueNumber: issue.number,
+      title: issue.title,
+      body: issue.body ?? '',
+      // 탈퇴한 사용자의 이슈에는 작성자가 없다.
+      author: issue.author?.login ?? null,
+      state: issue.state.toLowerCase(),
+      labels: toLabels(issue.labels),
+      assignees: issue.assignees.nodes.map((user) => user.login),
+      htmlUrl: issue.url,
+      createdAt: new Date(issue.createdAt),
+      updatedAt: new Date(issue.updatedAt),
     },
-    body: JSON.stringify({ access_token: accessToken }),
-  });
-  // 이미 취소된 토큰은 404 또는 422다.
-  if (!response.ok && response.status !== 404 && response.status !== 422) {
-    throw toError(response);
-  }
+    comments: issue.comments.nodes
+      .filter((comment) => !comment.isMinimized)
+      .map((comment) => ({
+        commentId: comment.fullDatabaseId,
+        author: comment.author?.login ?? null,
+        isMaintainer: MAINTAINERS.has(comment.authorAssociation),
+        body: comment.body,
+        createdAt: comment.createdAt,
+      })),
+    pullRequests: toPullRequests(issue.timelineItems.nodes, data.nameWithOwner),
+  };
 }
 
-// 이미 우리 쪽 처리를 끝낸 뒤에 부른다. 실패는 기록만 한다.
-async function tryRevoke(target, accessToken) {
-  try {
-    await revoke(target, accessToken);
-  } catch (error) {
-    console.warn('GitHub 토큰 취소 실패:', error.message);
+// fork에 올린 연습용 PR은 원래 저장소의 상태와 관계없어 뺀다.
+function toPullRequests(events, fullName) {
+  const found = new Map();
+  for (const event of events) {
+    const pull = event.source ?? event.subject;
+    if (pull?.__typename !== 'PullRequest' || pull.repository.nameWithOwner !== fullName) {
+      continue;
+    }
+    const isFix = event.__typename === 'ConnectedEvent' || event.willCloseTarget;
+    found.set(pull.number, {
+      number: pull.number,
+      title: pull.title,
+      state: pull.state.toLowerCase(),
+      author: pull.author?.login ?? null,
+      htmlUrl: pull.url,
+      updatedAt: pull.updatedAt,
+      isFix: isFix || Boolean(found.get(pull.number)?.isFix),
+    });
   }
+  return [...found.values()];
+}
+
+const POLICY_FILE = /^(contributing|agents|pull_request_template)\b|(^|[_\-.])(ai|llms?|genai)([_\-.]|$)/i;
+const TEXT_FILE = /(^[^.]+|\.(md|rst|txt|adoc))$/i;
+
+// 기여 방법과 AI 사용 규칙이 있을 만한 문서. 저장소에 없는 규칙이 조직의 .github
+// 저장소에만 있을 수 있어 함께 찾는다.
+async function getPolicyDocuments(fullName, accessToken) {
+  const [owner, name] = fullName.split('/');
+  const folders = await query(
+    `query ($owner: String!, $name: String!) {
+      repository(owner: $owner, name: $name) { ...Folders }
+      community: repository(owner: $owner, name: ".github") { ...Folders }
+    }
+    fragment Folders on Repository {
+      nameWithOwner
+      root: object(expression: "HEAD:") { ...Files }
+      github: object(expression: "HEAD:.github") { ...Files }
+      docs: object(expression: "HEAD:docs") { ...Files }
+    }
+    fragment Files on Tree { entries { name path type } }`,
+    { owner, name },
+    accessToken
+  );
+  const files = [assertFound(folders.repository), folders.community]
+    .filter(Boolean)
+    .flatMap(({ nameWithOwner, root, github, docs }) =>
+      [root, github, docs]
+        .flatMap((folder) => folder?.entries ?? [])
+        .filter(
+          (entry) =>
+            entry.type === 'blob' && POLICY_FILE.test(entry.name) && TEXT_FILE.test(entry.name)
+        )
+        .map((entry) => ({ fullName: nameWithOwner, path: entry.path }))
+    )
+    .slice(0, MAX_POLICY_DOCUMENTS);
+  if (files.length === 0) return [];
+  return readFiles(files, accessToken);
+}
+
+async function readFiles(files, accessToken) {
+  const variables = {};
+  const fields = files.map((file, index) => {
+    const [owner, name] = file.fullName.split('/');
+    Object.assign(variables, {
+      [`owner${index}`]: owner,
+      [`name${index}`]: name,
+      [`path${index}`]: `HEAD:${file.path}`,
+    });
+    return `file${index}: repository(owner: $owner${index}, name: $name${index}) {
+      object(expression: $path${index}) { ... on Blob { text } }
+    }`;
+  });
+  const types = Object.keys(variables).map((name) => `$${name}: String!`);
+  const data = await query(
+    `query (${types.join(', ')}) { ${fields.join('\n')} }`,
+    variables,
+    accessToken
+  );
+  return files
+    .map(({ fullName, path }, index) => ({
+      path: `${fullName}/${path}`,
+      content: data[`file${index}`]?.object?.text ?? '',
+      htmlUrl: `https://github.com/${fullName}/blob/HEAD/${path}`,
+    }))
+    .filter((document) => document.content.trim());
+}
+
+// 커밋 뒤에 바뀐 파일. GitHub은 300개까지만 알려 준다.
+async function getChangedFiles(fullName, commitSha, accessToken) {
+  const { files = [] } = await get(
+    `/repos/${fullName}/compare/${commitSha}...HEAD?per_page=1`,
+    accessToken
+  );
+  return files.map((file) => file.previous_filename ?? file.filename);
 }
 
 export default {
-  getAccessToken,
-  getUser,
-  getPrimaryEmail,
   getRepository,
-  getLanguages,
-  getReadmePath,
-  getLicensePath,
-  getOpenIssues,
-  getIssueComments,
-  revoke,
-  tryRevoke,
+  searchAvailableIssues,
+  getIssue,
+  getPolicyDocuments,
+  getChangedFiles,
 };

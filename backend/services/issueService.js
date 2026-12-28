@@ -1,61 +1,61 @@
 import githubClient from '../clients/githubClient.js';
-import issueAnalysisModel from '../models/issueAnalysisModel.js';
+import analysisModel from '../models/analysisModel.js';
 import issueModel from '../models/issueModel.js';
+import repositoryModel from '../models/repositoryModel.js';
 import { notFound } from '../utils/errors.js';
+import analysisService from './analysisService.js';
+import { judgeContribution } from './contribution.js';
+import policyService from './policyService.js';
+import userService from './userService.js';
 
-async function getIssue(repoId, issueNumber) {
-  const issue = await issueModel.findByNumber(repoId, issueNumber);
-  assertFound(issue);
+// 이슈를 GitHub에서 읽어 저장하고, 기여해도 되는지와 저장된 분석을 함께 돌려준다.
+async function open({ userId, owner, name, issueNumber, githubAccessToken }) {
+  const [user, found] = await Promise.all([
+    userService.getUser(userId),
+    githubClient.getIssue(owner, name, issueNumber, githubAccessToken),
+  ]);
+  const { repository, issue, comments, pullRequests } = found;
+  const [issueId, policy] = await Promise.all([
+    save(repository, issue),
+    policyService.getPolicy(user, repository.fullName, githubAccessToken),
+  ]);
+  await issueModel.saveRecent(userId, issueId);
+
+  const analysis = await analysisModel.findByIssueId(issueId);
+  return {
+    ...(await issueModel.findById(issueId, userId)),
+    comments,
+    contribution: judgeContribution({ repository, issue, pullRequests, policy }),
+    analysis: analysis && {
+      ...analysis,
+      staleReasons: await analysisService.findStaleReasons(
+        analysis,
+        found,
+        githubAccessToken
+      ),
+    },
+    isAnalyzing: analysisService.isRunning(issueId),
+    // 분석할 수 없는 이유. 분석할 수 있으면 null
+    analysisBlock: analysisService.findBlock(user, repository, issue)?.message ?? null,
+  };
+}
+
+// 저장한 이슈의 번호를 돌려준다.
+async function save(repository, issue) {
+  return issueModel.save(await repositoryModel.save(repository), issue);
+}
+
+const getRecent = (userId, filter) => issueModel.findRecent(userId, filter);
+
+async function getSaved(issueId) {
+  const issue = await issueModel.findById(issueId);
+  if (!issue) throw notFound('이슈를 찾을 수 없습니다.', 'ISSUE_NOT_FOUND');
   return issue;
 }
 
-function assertFound(found) {
-  if (!found) throw notFound('이슈를 찾을 수 없습니다.', 'ISSUE_NOT_FOUND');
-}
-
-const getMyIssues = (userId, filter) => issueModel.findByUser(userId, filter);
-const getRecentIssues = (userId, filter) => issueModel.findRecent(userId, filter);
-const getRepositoryIssues = (repoId, state) => issueModel.findByRepository(repoId, state);
-
-// 이슈 본문, GitHub 댓글, 저장된 AI 분석 결과
-async function getDetails(repoId, issueNumber, githubAccessToken) {
-  const issue = await getIssue(repoId, issueNumber);
-  const [comments, analysis] = await Promise.all([
-    findComments(issue, githubAccessToken),
-    issueAnalysisModel.findByIssueId(issue.issueId),
-  ]);
-  return { ...issue, comments, analysis };
-}
-
-// 댓글을 못 불러와도 이슈와 분석 결과는 보여 준다. null이면 조회 실패다.
-async function findComments(issue, githubAccessToken) {
-  if (!githubAccessToken) return null;
-  try {
-    return await githubClient.getIssueComments(
-      issue.repoFullName,
-      issue.githubIssueNumber,
-      githubAccessToken
-    );
-  } catch (error) {
-    console.warn('이슈 댓글 조회 실패:', error.message);
-    return null;
-  }
-}
-
-async function saveRecent(userId, issueId) {
-  assertFound(await issueModel.saveRecent(userId, issueId));
-}
-
 async function updatePin(userId, issueId, isPinned) {
-  assertFound(await issueModel.updatePin(userId, issueId, isPinned));
+  await getSaved(issueId);
+  await issueModel.updatePin(userId, issueId, isPinned);
 }
 
-export default {
-  getIssue,
-  getMyIssues,
-  getRecentIssues,
-  getRepositoryIssues,
-  getDetails,
-  saveRecent,
-  updatePin,
-};
+export default { open, getRecent, updatePin };

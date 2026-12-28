@@ -50,23 +50,12 @@ const config = {
     database: required('MYSQL_DATABASE'),
   },
 
-  // 두 값이 모두 있을 때만 메일 알림을 켠다.
-  mail: {
-    user: env.SERVICE_MAIL || '',
-    password: env.SERVICE_PASSWORD || '',
-    enabled: Boolean(env.SERVICE_MAIL && env.SERVICE_PASSWORD),
-  },
-
   // 횟수와 저장소 크기 제한을 받지 않는 운영자의 GitHub 사용자 번호.
   // 사용자 이름은 바꾸거나 다른 사람이 다시 만들 수 있어 쓰지 않는다.
   ownerGithubId: integer('OWNER_GITHUB_ID', 0),
 
   // AI 비용을 막는 한도. lifetime은 계정마다 평생, daily는 모든 사용자를 합한 하루 횟수다.
   limits: {
-    repository_analysis: {
-      lifetime: integer('LIFETIME_REPOSITORY_ANALYSES', 1),
-      daily: integer('DAILY_TOTAL_REPOSITORY_ANALYSES', 3),
-    },
     issue_analysis: {
       lifetime: integer('LIFETIME_ISSUE_ANALYSES', 3),
       daily: integer('DAILY_TOTAL_ISSUE_ANALYSES', 10),
@@ -75,14 +64,16 @@ const config = {
       lifetime: integer('LIFETIME_CHAT_MESSAGES', 5),
       daily: integer('DAILY_TOTAL_CHAT_MESSAGES', 20),
     },
+    // 이슈를 볼 때 자동으로 확인하므로 사용자마다의 한도는 없다. 결과는 다시 쓴다.
+    policy_check: {
+      lifetime: Infinity,
+      daily: integer('DAILY_TOTAL_POLICY_CHECKS', 50),
+    },
   },
 
-  // 운영자가 아닌 사용자가 분석할 수 있는 크기. 저장소는 GitHub이 알려 주는 전체 크기고,
-  // 코드는 비용이 드는 부분(테스트, 예제, 문서를 뺀 코드)의 크기다.
-  sizeLimits: {
-    repositoryMb: integer('USER_MAX_REPOSITORY_MB', 100),
-    sourceMb: integer('USER_MAX_SOURCE_MB', 1),
-  },
+  // 운영자가 아닌 사용자가 분석할 수 있는 저장소의 크기. 이력까지 합한 값이라 정확하지
+  // 않지만 내려받기 전에 알 수 있다. 코드의 크기는 분석 서버가 확인한다.
+  maxRepositoryMb: integer('USER_MAX_REPOSITORY_MB', 500),
 };
 
 export default config;

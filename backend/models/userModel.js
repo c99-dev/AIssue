@@ -6,7 +6,6 @@ function toUser(row) {
     userId: row.user_id,
     githubId: row.github_user_id,
     username: row.username,
-    email: row.email,
     avatarUrl: row.avatar_url,
     createdAt: row.created_at,
   };
@@ -20,13 +19,12 @@ async function findById(userId) {
 }
 
 // 로그인할 때마다 GitHub에서 바뀐 이름과 사진을 반영한다.
-async function upsertGithubUser({ githubId, username, email, avatarUrl }) {
+async function upsertGithubUser({ githubId, username, avatarUrl }) {
   await Database.query(
-    `INSERT INTO users (github_user_id, username, email, avatar_url)
-     VALUES (?, ?, ?, ?) AS new
-     ON DUPLICATE KEY UPDATE
-       username = new.username, email = new.email, avatar_url = new.avatar_url`,
-    [githubId, username, email, avatarUrl]
+    `INSERT INTO users (github_user_id, username, avatar_url)
+     VALUES (?, ?, ?) AS new
+     ON DUPLICATE KEY UPDATE username = new.username, avatar_url = new.avatar_url`,
+    [githubId, username, avatarUrl]
   );
   const [row] = await Database.query(
     'SELECT * FROM users WHERE github_user_id = ?',
@@ -65,26 +63,9 @@ async function clearRefreshToken(hashedToken) {
   );
 }
 
-// 대화와 추적 목록은 외래키로 함께 지워진다. 사용량은 한도를 다시 받지 못하게 남긴다.
+// 대화와 이슈 목록은 외래키로 함께 지워진다. 사용량은 한도를 다시 받지 못하게 남긴다.
 async function deleteById(userId) {
   await Database.query('DELETE FROM users WHERE user_id = ?', [userId]);
-}
-
-async function findEmailSetting(userId) {
-  const [row] = await Database.query(
-    'SELECT email, is_email_notification FROM users WHERE user_id = ?',
-    [userId]
-  );
-  return row
-    ? { email: row.email, isEnabled: Boolean(row.is_email_notification) }
-    : null;
-}
-
-async function updateEmailSetting(userId, isEnabled) {
-  await Database.query(
-    'UPDATE users SET is_email_notification = ? WHERE user_id = ?',
-    [isEnabled, userId]
-  );
 }
 
 export default {
@@ -95,6 +76,4 @@ export default {
   findByRefreshToken,
   clearRefreshToken,
   deleteById,
-  findEmailSetting,
-  updateEmailSetting,
 };

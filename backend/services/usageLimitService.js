@@ -1,12 +1,11 @@
 import config from '../config.js';
 import usageCountModel from '../models/usageCountModel.js';
 import { AppError } from '../utils/errors.js';
-import userService from './userService.js';
 
 const LABELS = {
-  repository_analysis: '저장소 분석',
   issue_analysis: '이슈 분석',
   chat_message: 'AI 질문',
+  policy_check: '기여 규칙 확인',
 };
 
 function assertWithinLimits(kind, usage) {
@@ -33,19 +32,20 @@ async function reserve(user, kind) {
   );
 }
 
-async function release(user, kind, usedAt = new Date()) {
+async function release(user, kind, usedAt) {
   if (user.isOwner) return;
   await usageCountModel.decrease(user.githubId, kind, usedAt);
 }
 
 // 작업이 실패하면 사용량을 돌려준다.
-async function consume(userId, kind, work) {
-  const user = await userService.getUser(userId);
+async function consume(user, kind, work) {
+  // 작업하는 동안 날짜가 바뀌어도 올린 날의 횟수를 돌려준다.
+  const usedAt = new Date();
   await reserve(user, kind);
   try {
     return await work();
   } catch (error) {
-    await release(user, kind);
+    await release(user, kind, usedAt);
     throw error;
   }
 }
@@ -53,11 +53,13 @@ async function consume(userId, kind, work) {
 // 종류마다 쓴 횟수와 평생 한도. 한도가 null이면 제한이 없다.
 async function getSummary(user) {
   const used = await usageCountModel.findLifetime(user.githubId);
-  return Object.entries(config.limits).map(([kind, { lifetime }]) => ({
-    kind,
-    used: used[kind] ?? 0,
-    limit: user.isOwner ? null : lifetime,
-  }));
+  return Object.entries(config.limits)
+    .filter(([, limits]) => limits.lifetime !== Infinity)
+    .map(([kind, { lifetime }]) => ({
+      kind,
+      used: used[kind] ?? 0,
+      limit: user.isOwner ? null : lifetime,
+    }));
 }
 
-export default { reserve, release, consume, getSummary };
+export default { consume, getSummary };

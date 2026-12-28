@@ -3,31 +3,15 @@ import { badRequest } from './errors.js';
 const OWNER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
 const NAME_PATTERN = /^[A-Za-z0-9._-]{1,100}$/;
 
-// https://github.com/owner/repo 형식만 받는다.
-export function parseRepositoryUrl(value) {
-  const url = typeof value === 'string' ? value.trim() : '';
-  if (!url) {
-    throw badRequest('저장소 URL을 입력해주세요.', 'MISSING_REPO_URL');
-  }
-
-  const [owner, repository, ...rest] = url
-    .replace(/^https:\/\/github\.com\//, '')
-    .replace(/\/$/, '')
-    .split('/');
-  const name = repository?.replace(/\.git$/, '');
-
+// GitHub 주소와 분석 서버의 경로에 넣으므로 이름에 쓸 수 있는 문자만 받는다.
+export function parseRepository({ owner, name }) {
   if (
-    !url.startsWith('https://github.com/') ||
-    rest.length > 0 ||
     !OWNER_PATTERN.test(owner) ||
-    !NAME_PATTERN.test(name ?? '') ||
+    !NAME_PATTERN.test(name) ||
     name === '.' ||
     name === '..'
   ) {
-    throw badRequest(
-      'GitHub 저장소 주소 형식이 아닙니다. (예: https://github.com/owner/repo)',
-      'INVALID_GITHUB_URL'
-    );
+    throw badRequest('GitHub 저장소 이름이 올바르지 않습니다.', 'INVALID_REPOSITORY');
   }
   return { owner, name };
 }
@@ -59,18 +43,6 @@ export function parseDays(value = 30, maxDays = 365) {
     throw badRequest(`days는 1부터 ${maxDays}까지 쓸 수 있습니다.`);
   }
   return days;
-}
-
-export function parseIssueState(value) {
-  if (!value) return null;
-  if (value !== 'open' && value !== 'closed') {
-    throw badRequest('state는 open 또는 closed여야 합니다.');
-  }
-  return value;
-}
-
-export function parseSearch(value) {
-  return typeof value === 'string' ? value.trim().slice(0, 100) : '';
 }
 
 export function parseText(value, label, maxLength) {

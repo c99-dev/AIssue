@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import githubClient from '../clients/githubClient.js';
+import githubAuthClient from '../clients/githubAuthClient.js';
 import config from '../config.js';
 import userModel from '../models/userModel.js';
 import { AppError, badRequest } from '../utils/errors.js';
@@ -21,13 +21,12 @@ function createLoginRequest() {
   }
 
   const state = generateToken();
+  // 공개 정보만 읽으므로 scope를 요청하지 않는다.
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
     state,
   });
-  // 공개 정보만 읽으므로 기본 권한이면 된다. 메일 알림을 켤 때만 주소를 요청한다.
-  if (config.mail.enabled) params.set('scope', 'user:email');
   return { state, url: `${oauthUrl}/authorize?${params}` };
 }
 
@@ -42,16 +41,11 @@ async function login({ code, state, expectedState }) {
     throw badRequest('GitHub 인증 코드가 필요합니다.', 'OAUTH_FAILED');
   }
 
-  const githubAccessToken = await githubClient.getAccessToken(code);
-  const profile = await githubClient.getUser(githubAccessToken);
-  const email = config.mail.enabled
-    ? await githubClient.getPrimaryEmail(githubAccessToken)
-    : profile.email;
-
+  const githubAccessToken = await githubAuthClient.getAccessToken(code);
+  const profile = await githubAuthClient.getUser(githubAccessToken);
   const user = await userModel.upsertGithubUser({
     githubId: profile.id,
     username: profile.login,
-    email: email || null,
     avatarUrl: profile.avatar_url,
   });
 
@@ -98,11 +92,11 @@ async function logout({ refreshToken, githubAccessToken }) {
   if (refreshToken) {
     await userModel.clearRefreshToken(hashToken(refreshToken));
   }
-  if (githubAccessToken) await githubClient.tryRevoke('token', githubAccessToken);
+  if (githubAccessToken) await githubAuthClient.tryRevoke('token', githubAccessToken);
 }
 
 async function unlink({ refreshToken, githubAccessToken }) {
-  await githubClient.revoke('grant', githubAccessToken);
+  await githubAuthClient.revoke('grant', githubAccessToken);
   if (refreshToken) {
     await userModel.clearRefreshToken(hashToken(refreshToken));
   }

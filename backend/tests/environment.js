@@ -121,21 +121,17 @@ export async function startEnvironment() {
     MYSQL_USER: db.user,
     MYSQL_PASSWORD: db.password,
     MYSQL_DATABASE: database,
-    SERVICE_MAIL: '',
-    SERVICE_PASSWORD: '',
     OWNER_GITHUB_ID: String(OWNER_GITHUB_ID),
-    LIFETIME_REPOSITORY_ANALYSES: '1',
-    LIFETIME_ISSUE_ANALYSES: '3',
+    LIFETIME_ISSUE_ANALYSES: '2',
     LIFETIME_CHAT_MESSAGES: '2',
     DAILY_TOTAL_CHAT_MESSAGES: '3',
+    DAILY_TOTAL_POLICY_CHECKS: '2',
     USER_MAX_REPOSITORY_MB: '100',
-    USER_MAX_SOURCE_MB: '1',
   });
 
   // config.js가 환경 변수를 읽으므로 설정한 뒤에 불러온다.
   const { default: app } = await import('../app.js');
   const { default: Database } = await import('../database/database.js');
-  const { default: notificationService } = await import('../services/notificationService.js');
   const { server, url } = await listen(app);
 
   async function createUser(username = 'octocat', githubId = nextGithubId++) {
@@ -178,11 +174,11 @@ export async function startEnvironment() {
   async function reset() {
     github.reset();
     flask.reset();
-    await admin.query('DELETE FROM users; DELETE FROM repositories; DELETE FROM usage_counts;');
+    await admin.query(`DELETE FROM users; DELETE FROM repositories; DELETE FROM usage_counts;
+       DELETE FROM contribution_policies;`);
   }
 
   async function stop() {
-    notificationService.closeAll();
     server.closeAllConnections();
     server.close();
     github.close();

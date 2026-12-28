@@ -1,30 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parsePaging, parseRepositoryUrl } from '../utils/validators.js';
+import { parsePaging, parseRepository } from '../utils/validators.js';
 
-test('GitHub 저장소 주소에서 소유자와 이름을 꺼낸다', () => {
-  for (const url of [
-    'https://github.com/pallets/flask',
-    'https://github.com/pallets/flask/',
-    ' https://github.com/pallets/flask.git ',
+test('GitHub에서 쓸 수 있는 저장소 이름만 받는다', () => {
+  for (const [owner, name] of [
+    ['pallets', 'flask'],
+    ['c99-dev', 'AIssue.js_2'],
   ]) {
-    assert.deepEqual(parseRepositoryUrl(url), { owner: 'pallets', name: 'flask' });
+    assert.deepEqual(parseRepository({ owner, name }), { owner, name });
   }
-});
-
-test('GitHub 저장소가 아닌 주소는 거부한다', () => {
-  for (const url of [
-    undefined,
-    '',
-    'pallets/flask',
-    'http://github.com/pallets/flask',
-    'https://github.com.evil.test/pallets/flask',
-    'https://github.com/pallets',
-    'https://github.com/pallets/..',
-    'https://github.com/pallets/flask/issues',
-    'https://github.com/pallets/flask?x=1',
+  for (const [owner, name] of [
+    ['pallets', '..'],
+    ['pallets', 'flask/issues'],
+    ['pallets', 'flask is:closed'],
+    ['pallets', 'flask?x=1'],
+    ['-pallets', 'flask'],
+    ['', 'flask'],
   ]) {
-    assert.throws(() => parseRepositoryUrl(url), { status: 400 }, String(url));
+    assert.throws(() => parseRepository({ owner, name }), { status: 400 }, `${owner}/${name}`);
   }
 });
 

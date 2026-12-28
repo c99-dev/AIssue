@@ -1,14 +1,27 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, describe, test } from 'node:test';
-import {
-  INTERNAL_TOKEN,
-  OWNER_GITHUB_ID,
-  startEnvironment,
-  waitFor,
-} from './environment.js';
+import { INTERNAL_TOKEN, OWNER_GITHUB_ID, startEnvironment, waitFor } from './environment.js';
 
-const REPO_URL = 'https://github.com/pallets/flask';
+const ISSUE_PATH = '/repositories/pallets/flask/issues/1';
 const COMMIT = 'a'.repeat(40);
+const COMPARE = `GET /repos/pallets/flask/compare/${COMMIT}...HEAD`;
+const ANALYZE = 'POST /repositories/pallets/flask/issue-analysis';
+const CHAT = 'POST /repositories/pallets/flask/chat';
+const POLICY = 'POST /contribution-policy';
+const RESULT = {
+  summary: '요약',
+  discussion: '',
+  cause: '원인',
+  approach: '방향',
+  verification: '확인',
+  files: [{ path: 'src/a.py', reason: '고칠 곳', github_url: 'https://github.com/a' }],
+  tests: [],
+  snippets: [{ path: 'src/a.py', start_line: 3, end_line: 9, code: 'x = 1', explanation: '' }],
+  changes: [{ path: 'src/a.py', diff: '--- a/src/a.py\n', is_syntax_checked: true }],
+  change_status: 'applied',
+  steps: [{ type: 'search', target: 'login' }],
+  commit_sha: COMMIT,
+};
 let env;
 
 before(async () => {
@@ -17,70 +30,158 @@ before(async () => {
 after(() => env?.stop());
 beforeEach(() => env.reset());
 
-function githubRepository(overrides = {}) {
-  return {
-    id: 596892,
-    full_name: 'pallets/flask',
+const nodes = (...items) => ({ nodes: items });
+const pullRequest = (number, overrides = {}) => ({
+  __typename: 'PullRequest',
+  number,
+  title: `PR ${number}`,
+  state: 'OPEN',
+  url: `https://github.com/pallets/flask/pull/${number}`,
+  updatedAt: '2026-01-02T00:00:00Z',
+  author: { login: 'octocat' },
+  repository: { nameWithOwner: 'pallets/flask' },
+  ...overrides,
+});
+const mention = (source, willCloseTarget) => ({
+  __typename: 'CrossReferencedEvent',
+  willCloseTarget,
+  source,
+});
+
+// GitHub GraphQL 대역. 질의에 든 항목으로 무엇을 묻는지 구분한다.
+function mockGithub({ repository, issue, files = {}, communityFiles = null, errors } = {}) {
+  const info = {
+    databaseId: 596892,
+    nameWithOwner: 'pallets/flask',
     description: 'A web framework',
-    html_url: REPO_URL,
-    default_branch: 'main',
-    license: { spdx_id: 'MIT' },
-    stargazers_count: 70000,
-    forks_count: 16000,
-    open_issues_count: 3,
-    size: 10 * 1024,
-    private: false,
-    archived: false,
-    disabled: false,
-    ...overrides,
+    url: 'https://github.com/pallets/flask',
+    isPrivate: false,
+    isArchived: false,
+    isDisabled: false,
+    diskUsage: 10 * 1024,
+    stargazerCount: 70000,
+    licenseInfo: { spdxId: 'MIT' },
+    ...repository,
   };
-}
-
-function githubIssue(number, overrides = {}) {
-  return {
-    id: 1000 + number,
-    number,
-    title: `이슈 ${number}`,
-    body: '본문',
-    user: { login: 'reporter' },
-    state: 'open',
-    labels: [{ name: 'bug', color: 'd73a4a' }],
-    html_url: `${REPO_URL}/issues/${number}`,
-    created_at: '2026-01-01T00:00:00Z',
-    updated_at: '2026-01-02T00:00:00Z',
-    ...overrides,
-  };
-}
-
-function mockRepository({ issues = [githubIssue(1)], repository } = {}) {
-  const { github, flask } = env;
-  github.on('GET /repos/pallets/flask', githubRepository(repository));
-  github.on('GET /repos/pallets/flask/languages', { Python: 900, HTML: 100 });
-  github.on('GET /repos/pallets/flask/issues', { status: 200, body: issues });
-  github.on('GET /repos/pallets/flask/readme', { path: 'README.md' });
-  github.on('GET /repos/pallets/flask/license', { path: 'LICENSE.txt' });
-  flask.on('POST /repositories/pallets/flask/index', { status: 202, body: { status: 'queued' } });
-  flask.on('POST /repositories/pallets/flask/readme-summary', { summary: '요약' });
-  flask.on('POST /translations', { text: '웹 프레임워크' });
-}
-
-function sendCallback(body, token = INTERNAL_TOKEN) {
-  return env.call('POST', '/internal/analysis-complete', {
-    body: {
-      repository: 'pallets/flask',
-      status: 'completed',
-      commit_sha: COMMIT,
-      user_ids: [],
-      ...body,
-    },
-    headers: { 'X-Internal-Token': token },
+  const folder = (paths) => ({
+    entries: paths.map((path) => ({ name: path.split('/').at(-1), path, type: 'blob' })),
   });
+  const folders = (fullName, contents) => ({
+    nameWithOwner: fullName,
+    root: folder(Object.keys(contents).filter((path) => !path.includes('/'))),
+    github: folder(Object.keys(contents).filter((path) => path.startsWith('.github/'))),
+    docs: null,
+  });
+  const answer = ({ query, variables }) => {
+    if (query.includes('issueOrPullRequest')) {
+      return {
+        repository: {
+          ...info,
+          issueOrPullRequest: {
+            fullDatabaseId: String(1000 + variables.number),
+            number: variables.number,
+            title: `이슈 ${variables.number}`,
+            body: '본문',
+            state: 'OPEN',
+            url: `https://github.com/pallets/flask/issues/${variables.number}`,
+            createdAt: '2026-01-01T00:00:00Z',
+            updatedAt: '2026-01-02T00:00:00Z',
+            author: { login: 'reporter' },
+            labels: nodes({ name: 'bug', color: 'd73a4a' }),
+            assignees: nodes(),
+            comments: nodes(),
+            timelineItems: nodes(),
+            ...issue,
+          },
+        },
+      };
+    }
+    if (query.includes('community')) {
+      return {
+        repository: folders('pallets/flask', files),
+        community: communityFiles && folders('pallets/.github', communityFiles),
+      };
+    }
+    if (query.includes('file0')) {
+      const contents = { ...files, ...communityFiles };
+      return Object.fromEntries(
+        Object.keys(variables)
+          .filter((name) => name.startsWith('path'))
+          .map((name) => [
+            name.replace('path', 'file'),
+            { object: { text: contents[variables[name].replace('HEAD:', '')] } },
+          ])
+      );
+    }
+    if (query.includes('languages')) {
+      const languages = {
+        totalSize: 1000,
+        edges: [
+          { size: 900, node: { name: 'Python' } },
+          { size: 100, node: { name: 'HTML' } },
+        ],
+      };
+      return { repository: { ...info, languages } };
+    }
+    return {
+      search: {
+        issueCount: 1,
+        pageInfo: { hasNextPage: true, endCursor: 'next' },
+        nodes: [
+          {
+            number: 3,
+            title: '고를 이슈',
+            createdAt: '2026-01-01T00:00:00Z',
+            author: null,
+            labels: nodes({ name: 'good first issue', color: '7057ff' }),
+            comments: { totalCount: 2 },
+          },
+        ],
+      },
+    };
+  };
+  env.github.on('POST /graphql', ({ body }) => ({
+    status: 200,
+    body: errors ? { data: null, errors } : { data: answer(body) },
+  }));
+  env.github.on(COMPARE, { files: [] });
+  env.flask.on(POLICY, { level: 'unspecified', summary: '', quote: null, path: null });
 }
 
-const analyze = (user, repoUrl = REPO_URL) =>
-  env.call('POST', '/repositories/analyze', { user, body: { repoUrl } });
+// 분석 서버가 이벤트를 차례로 보낸다. 함수는 그 자리에서 실행한다.
+const streamFrom = (route, ...events) =>
+  env.flask.on(route, () => ({
+    status: 200,
+    body: (async function* () {
+      for (const event of events) {
+        if (typeof event === 'function') await event();
+        else yield event;
+      }
+    })(),
+  }));
 
-async function usageOf(user, kind = 'repository_analysis') {
+const STEP = { type: 'step', step: { type: 'search', target: 'login' } };
+const finishWith = (result = {}) =>
+  streamFrom(ANALYZE, STEP, { type: 'done', analysis: { ...RESULT, ...result } });
+
+const openIssue = (user, path = ISSUE_PATH) => env.call('GET', path, { user });
+const analyze = (user, issueId, body = {}) =>
+  env.call('POST', `/issues/${issueId}/analysis`, { user, body });
+
+// 이슈를 열고 번호를 돌려준다.
+async function createIssue(user, options) {
+  mockGithub(options);
+  finishWith();
+  return (await openIssue(user)).data.data.issueId;
+}
+
+async function createAnalyzedIssue(user) {
+  const issueId = await createIssue(user);
+  assert.equal((await analyze(user, issueId)).data.at(-1).type, 'done');
+  return issueId;
+}
+
+async function usageOf(user, kind) {
   const [row] = await env.query(
     'SELECT COALESCE(SUM(used_count), 0) AS used FROM usage_counts WHERE github_user_id = ? AND kind = ?',
     [user.githubId, kind]
@@ -89,19 +190,6 @@ async function usageOf(user, kind = 'repository_analysis') {
 }
 
 const createOwner = () => env.createUser('owner', OWNER_GITHUB_ID);
-
-// 분석을 끝낸 저장소를 만들고 번호를 돌려준다.
-async function createAnalyzedRepository(user, options) {
-  mockRepository(options);
-  const { data } = await analyze(user);
-  const { repoId } = data.data;
-  await waitFor(async () => {
-    const [row] = await env.query('SELECT * FROM repositories WHERE repo_id = ?', [repoId]);
-    return row.readme_filename && row.issue_total_count;
-  });
-  await sendCallback({ user_ids: [user.userId] });
-  return repoId;
-}
 
 describe('로그인', () => {
   const cookieOf = (response, name) =>
@@ -179,449 +267,422 @@ describe('로그인', () => {
 
   test('계정을 삭제하면 기록을 지우지만 다시 가입해도 한도는 그대로다', async () => {
     const user = await env.createUser();
-    await createAnalyzedRepository(user);
+    const issueId = await createAnalyzedIssue(user);
+    await env.query("UPDATE usage_counts SET used_count = 2 WHERE kind = 'issue_analysis'");
     env.github.on('DELETE /applications/client-id/grant', { status: 204 });
 
     assert.equal((await env.call('DELETE', '/account', { user })).status, 204);
-    for (const table of ['users', 'user_tracked_repositories']) {
+    for (const table of ['users', 'user_recent_issues']) {
       assert.equal((await env.query(`SELECT * FROM ${table}`)).length, 0, table);
     }
     assert.equal((await env.call('GET', '/account', { user })).status, 401);
 
-    await env.query('UPDATE repositories SET last_analyzed_at = NULL');
+    await env.query('DELETE FROM analyses');
     const rejoined = await env.createUser('octocat', user.githubId);
-    assert.equal((await analyze(rejoined)).data.errorType, 'USAGE_LIMIT_EXCEEDED');
+    const response = await analyze(rejoined, issueId);
+    assert.equal(response.data.errorType, 'USAGE_LIMIT_EXCEEDED');
+
+    // 운영자가 초기화하면 다시 쓸 수 있다.
+    const { default: usageCountModel } = await import('../models/usageCountModel.js');
+    await usageCountModel.reset(user.githubId);
+    assert.equal((await analyze(rejoined, issueId)).data.at(-1).type, 'done');
   });
 });
 
-describe('저장소 분석', () => {
-  test('요청부터 완료 콜백까지 저장소 정보를 채운다', async () => {
+describe('이슈 열기', () => {
+  test('GitHub에서 읽은 이슈와 댓글, 기여 조건을 함께 돌려준다', async () => {
     const user = await env.createUser();
-    mockRepository({
-      issues: [githubIssue(1), githubIssue(2, { user: null }), githubIssue(3, { pull_request: {} })],
+    const comment = { authorAssociation: 'NONE', createdAt: '2026-01-03T00:00:00Z', isMinimized: false };
+    mockGithub({
+      issue: {
+        author: null,
+        comments: nodes(
+          { ...comment, fullDatabaseId: '1', author: null, body: '댓글' },
+          { ...comment, fullDatabaseId: '2', author: { login: 'm' }, body: '방향', authorAssociation: 'MEMBER' },
+          { ...comment, fullDatabaseId: '3', author: { login: 's' }, body: '광고', isMinimized: true }
+        ),
+        timelineItems: nodes(
+          mention(pullRequest(7), true),
+          mention(pullRequest(7), false),
+          // 다른 저장소에 올린 연습용 PR과 이슈끼리의 언급은 관계없다.
+          mention(pullRequest(1, { repository: { nameWithOwner: 'someone/flask' } }), true),
+          mention({ __typename: 'Issue' }, false)
+        ),
+      },
     });
 
-    const started = await analyze(user);
-    assert.equal(started.status, 202);
-    assert.equal(started.data.data.status, 'analyzing');
-    const { repoId } = started.data.data;
+    const { status, data } = await openIssue(user);
 
-    const indexing = await waitFor(() =>
-      env.flask.requests.find((item) => item.path === '/repositories/pallets/flask/index')
-    );
-    assert.equal(indexing.headers['x-internal-token'], INTERNAL_TOKEN);
-    assert.deepEqual(indexing.body, { user_id: user.userId, max_source_mb: 1 });
-
-    await waitFor(async () => {
-      const [row] = await env.query('SELECT * FROM repositories');
-      return row.readme_filename && row.issue_total_count;
-    });
-    // 거부될 수 있는 저장소에 비용을 쓰지 않게 요약과 번역은 분석이 끝난 뒤에 한다.
-    assert.equal(env.flask.requests.length, 1);
-    assert.equal((await sendCallback({ user_ids: [user.userId] })).data.data.isApplied, true);
-
-    const { data } = await env.call('GET', `/repositories/${repoId}`, { user });
-    assert.equal(data.data.analysisStatus, 'completed');
-    assert.equal(data.data.analyzedCommitSha, COMMIT);
-    assert.equal(data.data.readmeSummary, '요약');
-    assert.equal(data.data.description, '웹 프레임워크');
-    assert.equal(data.data.license.name, 'MIT License');
-    assert.equal(data.data.licenseFilename, 'LICENSE.txt');
-    assert.deepEqual([data.data.issueTotalCount, data.data.prTotalCount], [2, 1]);
+    assert.equal(status, 200);
+    const issue = data.data;
+    assert.deepEqual([issue.title, issue.author, issue.repoFullName], ['이슈 1', null, 'pallets/flask']);
+    assert.deepEqual(issue.labels, [{ name: 'bug', color: '#d73a4a' }]);
     assert.deepEqual(
-      data.data.languages.map((item) => [item.languageName, item.percentage]),
-      [['Python', 90], ['HTML', 10]]
+      issue.comments.map((item) => [item.author, item.body, item.isMaintainer]),
+      [[null, '댓글', false], ['m', '방향', true]]
     );
-
-    const tracked = await env.call('GET', '/repositories/tracked', { user });
-    assert.equal(tracked.data.data[0].primaryLanguage, 'Python');
+    assert.equal(issue.contribution.level, 'caution');
+    const pulls = issue.contribution.checks.find((check) => check.kind === 'pullRequests');
+    assert.deepEqual(pulls.links, [
+      { label: '#7 PR 7', url: 'https://github.com/pallets/flask/pull/7' },
+    ]);
+    assert.deepEqual([issue.analysis, issue.isAnalyzing, issue.analysisBlock], [null, false, null]);
   });
 
-  test('콜백은 토큰이 있어야 하고 두 번 와도 한 번만 반영한다', async () => {
-    const user = await env.createUser();
-    mockRepository();
-    await analyze(user);
-
-    assert.equal((await sendCallback({}, 'wrong')).status, 401);
-    assert.equal((await sendCallback({ status: 'hacked' })).status, 400);
-    assert.equal((await sendCallback()).data.data.isApplied, true);
-    assert.equal((await sendCallback({ status: 'failed' })).data.data.isApplied, false);
-    const [row] = await env.query('SELECT analysis_status FROM repositories');
-    assert.equal(row.analysis_status, 'completed');
-  });
-
-  test('실패하면 원인을 알려 주고 사용량을 돌려준다', async () => {
-    const user = await env.createUser();
-    mockRepository();
-    const { data } = await analyze(user);
-    assert.equal(await usageOf(user), 1);
-
-    await sendCallback({
-      status: 'failed',
-      error_code: 'REPOSITORY_SIZE_EXCEEDED',
-      error_message: '너무 큽니다.',
+  test('AI 사용 규칙은 조직 문서까지 찾고 같은 문서는 다시 묻지 않는다', async () => {
+    const [user, other] = [await env.createUser('a'), await env.createUser('b')];
+    mockGithub({
+      files: { 'README.md': '소개', '.github/PULL_REQUEST_TEMPLATE.md': '양식' },
+      communityFiles: { 'CONTRIBUTING.md': 'AI-generated PRs are closed.' },
     });
+    const path = 'pallets/.github/CONTRIBUTING.md';
+    env.flask.on(POLICY, { level: 'prohibited', summary: '금지', quote: 'AI-generated PRs', path });
 
-    const status = await env.call('GET', `/repositories/${data.data.repoId}/status`, { user });
-    assert.equal(status.data.data.status, 'failed');
-    assert.equal(status.data.data.errorType, 'REPOSITORY_SIZE_EXCEEDED');
-    assert.equal(await usageOf(user), 0);
-    assert.equal(env.flask.count('POST /repositories/pallets/flask/readme-summary'), 0);
+    await openIssue(user);
+    const { data } = await openIssue(other, '/repositories/pallets/flask/issues/2');
 
-    // 분석하지 못한 저장소는 이슈를 가져왔더라도 이슈 목록에 나오지 않는다.
-    await waitFor(async () => (await env.query('SELECT * FROM issues')).length === 1);
-    assert.equal((await env.call('GET', '/issues', { user })).data.data.length, 0);
-
-    assert.equal((await analyze(user)).status, 202);
+    assert.equal(env.flask.count(POLICY), 1);
+    const [{ body }] = env.flask.requests;
+    assert.deepEqual(body.documents, [
+      { path: 'pallets/flask/.github/PULL_REQUEST_TEMPLATE.md', content: '양식' },
+      { path, content: 'AI-generated PRs are closed.' },
+    ]);
+    const policy = data.data.contribution.checks.find((check) => check.kind === 'aiPolicy');
+    assert.equal(policy.level, 'caution');
+    assert.equal(policy.quote, 'AI-generated PRs');
+    assert.deepEqual(policy.links, [
+      { label: path, url: 'https://github.com/pallets/.github/blob/HEAD/CONTRIBUTING.md' },
+    ]);
   });
 
-  test('분석 서버에 연결하지 못하면 분석 중으로 남지 않는다', async () => {
+  test('규칙을 확인하지 못해도 이슈를 보여 주고 다음에 다시 확인한다', async () => {
     const user = await env.createUser();
-    mockRepository();
-    env.flask.on('POST /repositories/pallets/flask/index', { status: 500, body: {} });
-    await analyze(user);
+    mockGithub({ files: { 'CONTRIBUTING.md': 'AI' } });
+    env.flask.on(POLICY, { status: 502, body: { error_code: 'GENERATION_FAILED' } });
+    const policyOf = async () =>
+      (await openIssue(user)).data.data.contribution.checks.find((item) => item.kind === 'aiPolicy');
 
-    await waitFor(async () => {
-      const [row] = await env.query('SELECT analysis_status FROM repositories');
-      return row.analysis_status === 'failed';
-    });
-    await waitFor(async () => (await usageOf(user)) === 0);
-  });
+    assert.match((await policyOf()).message, /확인하지 못했습니다/);
+    assert.equal(await usageOf(user, 'policy_check'), 0);
 
-  test('동시에 요청해도 한 번만 분석하고 한 번만 센다', async () => {
-    const [first, second] = [await env.createUser('a'), await env.createUser('b')];
-    mockRepository();
-    const results = await Promise.all([analyze(first), analyze(second)]);
-
-    assert.deepEqual(results.map((item) => item.status), [202, 202]);
-    await waitFor(() => env.flask.count('POST /repositories/pallets/flask/index') === 2);
-    assert.equal((await usageOf(first)) + (await usageOf(second)), 1);
-    assert.equal((await env.query('SELECT * FROM user_tracked_repositories')).length, 2);
-  });
-
-  test('이미 분석한 저장소는 횟수를 쓰지 않고 저장된 결과를 본다', async () => {
-    const [first, second] = [await env.createUser('a'), await env.createUser('b')];
-    const repoId = await createAnalyzedRepository(first);
-    await env.query('UPDATE repositories SET last_analyzed_at = NOW() - INTERVAL 1 YEAR');
-    env.flask.reset();
-
-    for (const user of [first, second]) {
-      const response = await analyze(user);
-      assert.equal(response.data.data.isExistingResult, true);
-      assert.equal(response.data.data.repoId, repoId);
-    }
-    assert.equal(await usageOf(second), 0);
+    // 서비스 전체의 하루 한도를 넘으면 AI를 부르지 않는다.
+    await env.query("INSERT INTO usage_counts VALUES (9, 'policy_check', UTC_DATE(), 2)");
+    env.flask.requests.length = 0;
+    assert.match((await policyOf()).message, /확인하지 못했습니다/);
     assert.equal(env.flask.requests.length, 0);
   });
 
-  test('운영자는 다시 분석할 수 있고 바뀌지 않은 설명은 번역하지 않는다', async () => {
-    const user = await createOwner();
-    await createAnalyzedRepository(user);
-    env.flask.requests.length = 0;
-    env.github.on('GET /repos/pallets/flask/issues', { status: 200, body: [githubIssue(2)] });
-
-    const { data } = await analyze(user);
-    await waitFor(async () => {
-      const rows = await env.query('SELECT state FROM issues ORDER BY github_issue_number');
-      return rows.map((row) => row.state).join() === 'closed,open';
-    }, '목록에서 빠진 이슈가 닫히지 않았습니다.');
-    // 다시 분석하는 동안에도 이전 결과를 쓸 수 있다.
-    const tracked = await env.call('GET', '/repositories/tracked', { user });
-    assert.equal(tracked.data.data.length, 1);
-
-    await sendCallback();
-    assert.equal(await usageOf(user), 0);
-    const status = await env.call('GET', `/repositories/${data.data.repoId}/status`, { user });
-    assert.equal(status.data.data.status, 'completed');
-    // README가 바뀌었는지는 요약을 저장해 둔 분석 서버가 확인한다.
-    assert.deepEqual(
-      env.flask.requests.map((item) => item.path),
-      ['/repositories/pallets/flask/index', '/repositories/pallets/flask/readme-summary']
-    );
-  });
-
-  test('요약에 실패해도 분석은 끝난다', async () => {
-    const user = await env.createUser();
-    mockRepository();
-    env.flask.on('POST /repositories/pallets/flask/readme-summary', { status: 502, body: {} });
-    const { data } = await analyze(user);
-    await waitFor(() => env.flask.count('POST /repositories/pallets/flask/index'));
-
-    assert.equal((await sendCallback()).data.data.isApplied, true);
-    const path = `/repositories/${data.data.repoId}`;
-    const details = (await env.call('GET', path, { user })).data.data;
-    assert.equal(details.analysisStatus, 'completed');
-    assert.equal(details.readmeSummary, null);
-  });
-
-  test('콜백을 받지 못해도 상태 조회로 끝난 분석을 반영한다', async () => {
-    const user = await env.createUser();
-    mockRepository();
-    const { data } = await analyze(user);
-    const path = `/repositories/${data.data.repoId}/status`;
-    const job = (values) =>
-      env.flask.on('GET /repositories/pallets/flask/status', values);
-
-    job({ status: 'indexing', progress: 40, current_step: '임베딩' });
-    const running = await env.call('GET', path, { user });
-    assert.deepEqual(
-      [running.data.data.status, running.data.data.progress],
-      ['analyzing', 40]
-    );
-
-    // 이전 분석의 결과는 이번 결과로 쓰지 않는다.
-    job({ status: 'completed', commit_sha: COMMIT, completed_at: '2026-01-01T00:00:00Z' });
-    assert.equal((await env.call('GET', path, { user })).data.data.status, 'analyzing');
-
-    // 방금 끝났으면 콜백을 기다린다.
-    job({ status: 'completed', commit_sha: COMMIT, completed_at: new Date(Date.now() + 1000) });
-    const finishing = (await env.call('GET', path, { user })).data.data;
-    assert.deepEqual([finishing.status, finishing.progress], ['analyzing', 99]);
-
-    await env.query('UPDATE repositories SET analysis_started_at = NOW() - INTERVAL 10 MINUTE');
-    job({
-      status: 'completed',
-      commit_sha: COMMIT,
-      completed_at: new Date(Date.now() - 60_000).toISOString(),
-    });
-    assert.equal((await env.call('GET', path, { user })).data.data.status, 'completed');
-  });
-
-  test('분석 서버에서 작업이 사라지면 실패로 끝낸다', async () => {
-    const user = await env.createUser();
-    mockRepository();
-    const { data } = await analyze(user);
-    const path = `/repositories/${data.data.repoId}/status`;
-    env.flask.on('GET /repositories/pallets/flask/status', {
-      status: 404,
-      body: { error_code: 'INDEX_NOT_FOUND' },
-    });
-
-    assert.equal((await env.call('GET', path, { user })).data.data.status, 'analyzing');
-    await env.query('UPDATE repositories SET analysis_started_at = NOW() - INTERVAL 10 MINUTE');
-    const status = await env.call('GET', path, { user });
-    assert.equal(status.data.data.errorType, 'INDEXING_INTERRUPTED');
-  });
-
-  test('분석할 수 없는 저장소는 이유를 구분해 알린다', async () => {
-    const user = await env.createUser();
-    const cases = [
-      [{ private: true }, 'REPOSITORY_ACCESS_DENIED'],
-      [{ archived: true }, 'REPOSITORY_ARCHIVED'],
-      [{ disabled: true }, 'REPOSITORY_DISABLED'],
-    ];
-    for (const [repository, errorType] of cases) {
-      mockRepository({ repository });
-      assert.equal((await analyze(user)).data.errorType, errorType);
+  test('열어 본 이슈를 기록하고 고정한 이슈를 맨 위에 둔다', async () => {
+    const [user, other] = [await env.createUser('a'), await env.createUser('b')];
+    mockGithub();
+    const ids = [];
+    for (const number of [1, 2]) {
+      const { data } = await openIssue(user, `/repositories/pallets/flask/issues/${number}`);
+      ids.push(data.data.issueId);
     }
+    const recent = async (who) =>
+      (await env.call('GET', '/issues/recent', { user: who })).data.data;
+    const pin = (issueId, isPinned) =>
+      env.call('PATCH', `/issues/${issueId}/pin`, { user, body: { isPinned } });
 
-    env.github.on('GET /repos/pallets/flask', { status: 404 });
-    assert.equal((await analyze(user)).data.errorType, 'REPOSITORY_NOT_FOUND');
-    env.github.on('GET /repos/pallets/flask', {
-      status: 403,
-      headers: { 'x-ratelimit-remaining': '0' },
-    });
-    assert.equal((await analyze(user)).data.errorType, 'GITHUB_RATE_LIMIT_EXCEEDED');
-    assert.equal(await usageOf(user), 0);
+    await env.query(
+      'UPDATE user_recent_issues SET viewed_at = NOW() - INTERVAL 1 HOUR WHERE issue_id = ?',
+      [ids[0]]
+    );
+    assert.deepEqual((await recent(user)).map((issue) => issue.issueId), [ids[1], ids[0]]);
+    assert.deepEqual(await recent(other), []);
+
+    assert.equal((await pin(ids[0], true)).status, 204);
+    assert.deepEqual(
+      (await recent(user)).map((issue) => [issue.issueId, issue.isPinned]),
+      [[ids[0], true], [ids[1], false]]
+    );
+    assert.equal((await openIssue(user)).data.data.isPinned, true);
+    assert.equal((await pin(999999, true)).status, 404);
   });
 
-  test('GitHub 토큰이 없으면 로그인 토큰을 대신 쓰지 않는다', async () => {
+  test('열 수 없는 이유를 구분해 알린다', async () => {
     const user = await env.createUser();
-    const response = await env.call('POST', '/repositories/analyze', {
-      body: { repoUrl: REPO_URL },
+    const errorOf = async (options, path) => {
+      mockGithub(options);
+      return (await openIssue(user, path)).data.errorType;
+    };
+
+    const fail = (type) => ({ errors: [{ type, message: '내부 문구' }] });
+    assert.equal(await errorOf(fail('FORBIDDEN')), 'REPOSITORY_ACCESS_DENIED');
+    assert.equal(await errorOf(fail('RATE_LIMITED')), 'GITHUB_RATE_LIMIT_EXCEEDED');
+    assert.equal(await errorOf(fail(undefined)), 'GITHUB_UNAVAILABLE');
+    assert.equal(await errorOf({}, '/repositories/-a/b/issues/1'), 'INVALID_REPOSITORY');
+    // PR 번호는 이슈가 아니다.
+    env.github.on('POST /graphql', {
+      status: 200,
+      body: { data: { repository: { nameWithOwner: 'pallets/flask', issueOrPullRequest: {} } } },
+    });
+    assert.equal((await openIssue(user)).data.errorType, 'GITHUB_NOT_FOUND');
+    env.github.on('POST /graphql', { status: 401 });
+    assert.equal((await openIssue(user)).data.errorType, 'GITHUB_AUTH_REQUIRED');
+
+    env.github.requests.length = 0;
+    const response = await env.call('GET', ISSUE_PATH, {
       headers: { Authorization: `Bearer ${user.token}` },
     });
     assert.equal(response.data.errorType, 'GITHUB_AUTH_REQUIRED');
     assert.equal(env.github.requests.length, 0);
   });
-
-  test('예전에 한 번 분석했으면 AI 서버를 부르지 않고 초기화하면 다시 할 수 있다', async () => {
-    const user = await env.createUser();
-    await env.query(
-      "INSERT INTO usage_counts VALUES (?, 'repository_analysis', '2026-01-01', 1)",
-      [user.githubId]
-    );
-    mockRepository();
-    const response = await analyze(user);
-    assert.equal(response.status, 429);
-    assert.equal(response.data.errorType, 'USAGE_LIMIT_EXCEEDED');
-    assert.equal(env.flask.requests.length, 0);
-
-    const { default: usageCountModel } = await import('../models/usageCountModel.js');
-    await usageCountModel.reset(user.githubId);
-    assert.equal((await analyze(user)).status, 202);
-  });
-
-  test('큰 저장소와 횟수 제한은 운영자에게 적용하지 않는다', async () => {
-    const [user, owner] = [await env.createUser(), await createOwner()];
-    mockRepository({ repository: { size: 200 * 1024 } });
-
-    const rejected = await analyze(user);
-    assert.equal(rejected.data.errorType, 'REPOSITORY_SIZE_EXCEEDED');
-    assert.equal(await usageOf(user), 0);
-    assert.equal(env.flask.requests.length, 0);
-
-    assert.equal((await analyze(owner)).status, 202);
-    const indexing = await waitFor(() => env.flask.requests[0]);
-    assert.equal('max_source_mb' in indexing.body, false);
-
-    const accounts = [user, owner].map((item) => env.call('GET', '/account', { user: item }));
-    const [visitor, operator] = (await Promise.all(accounts)).map((item) => item.data.data);
-    assert.deepEqual(visitor.sizeLimits, { repositoryMb: 100, sourceMb: 1 });
-    assert.deepEqual(visitor.usage[0], { kind: 'repository_analysis', used: 0, limit: 1 });
-    assert.equal(operator.sizeLimits, null);
-    assert.ok(operator.usage.every((item) => item.limit === null));
-  });
-
-  test('즐겨찾기를 바꾸고 내 저장소에서 삭제한다', async () => {
-    const [user, other] = [await env.createUser('a'), await env.createUser('b')];
-    const repoId = await createAnalyzedRepository(user);
-    const favorite = (who) =>
-      env.call('PATCH', `/repositories/tracked/${repoId}/favorite`, {
-        user: who,
-        body: { isFavorite: true },
-      });
-
-    assert.equal((await favorite(other)).status, 404);
-    assert.equal((await favorite(user)).status, 204);
-    const list = () => env.call('GET', '/repositories/tracked', { user });
-    assert.equal((await list()).data.data[0].isFavorite, true);
-
-    const remove = () => env.call('DELETE', `/repositories/tracked/${repoId}`, { user });
-    assert.equal((await remove()).status, 204);
-    assert.equal((await remove()).status, 404);
-    assert.equal((await list()).data.data.length, 0);
-  });
 });
 
-describe('이슈', () => {
-  const RESULT = {
-    summary: '요약',
-    solution: '해결',
-    commit_sha: COMMIT,
-    related_files: [
-      { path: 'src/b.py', reason: '고칠 곳', github_url: 'https://github.com/b' },
-      { path: 'src/a.py', github_url: 'https://github.com/a' },
-    ],
-    code_snippets: [
-      {
-        path: 'src/b.py',
-        start_line: 3,
-        end_line: 9,
-        code: 'x = 1',
-        explanation: '관련 있음',
-        github_url: 'https://github.com/b#L3-L9',
-      },
-    ],
-    steps: [{ type: 'search', target: 'login' }],
-  };
+test('저장소에서 고를 수 있는 이슈를 보여 준다', async () => {
+  const user = await env.createUser();
+  mockGithub();
 
-  test('분석 결과를 저장하고 다음에는 저장된 결과를 돌려준다', async () => {
-    const user = await env.createUser();
-    const repoId = await createAnalyzedRepository(user);
-    env.flask.on('POST /repositories/pallets/flask/issue-analysis', RESULT);
-    env.github.on('GET /repos/pallets/flask/issues/1/comments', {
-      status: 200,
-      body: [{ id: 1, user: null, body: '댓글', created_at: '2026-01-03T00:00:00Z' }],
+  const { data } = await env.call('GET', '/repositories/pallets/flask', { user });
+  assert.equal(data.data.license.name, 'MIT License');
+  assert.equal(data.data.policy.level, 'ok');
+  assert.deepEqual(
+    data.data.languages.map((item) => [item.name, item.percentage]),
+    [['Python', 90], ['HTML', 10]]
+  );
+
+  const path = '/repositories/pallets/flask/issues?beginner=true&cursor=abc';
+  const issues = (await env.call('GET', path, { user })).data.data;
+  assert.equal(issues.nextCursor, 'next');
+  assert.deepEqual(issues.issues[0], {
+    number: 3,
+    title: '고를 이슈',
+    author: null,
+    labels: [{ name: 'good first issue', color: '#7057ff' }],
+    commentCount: 2,
+    createdAt: '2026-01-01T00:00:00Z',
+  });
+  const { variables } = env.github.requests.at(-1).body;
+  assert.match(variables.search, /repo:pallets\/flask is:issue is:open no:assignee -linked:pr/);
+  assert.match(variables.search, /label:"good first issue"/);
+  assert.equal(variables.cursor, 'abc');
+});
+
+describe('이슈 분석', () => {
+  test('과정을 그대로 전하고 저장한 결과를 다시 쓴다', async () => {
+    const [user, other] = [await env.createUser('a'), await env.createUser('b')];
+    const comments = nodes({
+      fullDatabaseId: '1',
+      author: null,
+      authorAssociation: 'OWNER',
+      body: '방향',
+      createdAt: '2026-01-03T00:00:00Z',
+      isMinimized: false,
     });
-    const request = () => env.call('POST', `/repositories/${repoId}/issues/1/analysis`, { user });
+    const issueId = await createIssue(user, { issue: { comments } });
 
-    // 화면이 동시에 두 번 요청해도 분석은 한 번만 한다.
-    const [first, second] = await Promise.all([request(), request()]);
-    assert.deepEqual(first.data, second.data);
-    await request();
-    assert.equal(env.flask.count('POST /repositories/pallets/flask/issue-analysis'), 1);
-    assert.equal(await usageOf(user, 'issue_analysis'), 1);
+    const { data, headers } = await analyze(user, issueId);
+    assert.deepEqual(data[0], STEP);
+    assert.equal(data.length, 2);
+    assert.equal(headers.get('x-accel-buffering'), 'no');
+    const { analysis } = data[1];
+    assert.deepEqual([analysis.cause, analysis.changeStatus, analysis.commitSha], ['원인', 'applied', COMMIT]);
+    assert.equal(analysis.snippets[0].startLine, 3);
+    assert.equal(analysis.contribution.level, 'ok');
 
-    const detail = await env.call('GET', `/repositories/${repoId}/issues/1`, { user });
-    assert.deepEqual(detail.data.data.analysis, first.data.data);
-    assert.deepEqual(first.data.data.steps, RESULT.steps);
-    assert.equal(first.data.data.relatedFiles[0].reason, '고칠 곳');
+    const sent = env.flask.requests.at(-1);
+    assert.equal(sent.headers['x-internal-token'], INTERNAL_TOKEN);
+    assert.deepEqual(sent.body, {
+      issue: {
+        title: '이슈 1',
+        body: '본문',
+        comments: [{ author: null, body: '방향', is_maintainer: true }],
+      },
+      allow_changes: true,
+    });
+
+    // 다른 사용자도 저장된 결과를 횟수를 쓰지 않고 본다.
+    assert.deepEqual((await analyze(other, issueId)).data, [{ type: 'done', analysis }]);
+    assert.equal(env.flask.count(ANALYZE), 1);
     assert.deepEqual(
-      detail.data.data.analysis.relatedFiles.map((file) => file.path),
-      ['src/b.py', 'src/a.py']
+      [await usageOf(user, 'issue_analysis'), await usageOf(other, 'issue_analysis')],
+      [1, 0]
     );
-    assert.equal(detail.data.data.comments[0].author, null);
-    assert.deepEqual(detail.data.data.labels, [{ name: 'bug', color: '#d73a4a' }]);
+    const opened = (await openIssue(other)).data.data;
+    assert.deepEqual(opened.analysis, { ...analysis, staleReasons: [] });
   });
 
-  test('AI가 실패하면 결과를 저장하지 않고 다시 시도할 수 있다', async () => {
+  test('분석하는 중에 연 화면도 처음부터 함께 보고 한 번만 센다', async () => {
+    const [user, other] = [await env.createUser('a'), await env.createUser('b')];
+    const issueId = await createIssue(user);
+    let finish;
+    const waiting = new Promise((resolve) => (finish = resolve));
+    streamFrom(ANALYZE, STEP, () => waiting, { type: 'done', analysis: RESULT });
+
+    const first = analyze(user, issueId);
+    await waitFor(() => env.flask.count(ANALYZE) === 1);
+    assert.equal((await openIssue(other)).data.data.isAnalyzing, true);
+    const second = analyze(other, issueId);
+    await waitFor(() => env.github.requests.length > 0);
+    finish();
+
+    const results = await Promise.all([first, second]);
+    assert.deepEqual(results[0].data, results[1].data);
+    assert.deepEqual(results[1].data[0], STEP);
+    assert.equal(env.flask.count(ANALYZE), 1);
+    assert.equal(await usageOf(other, 'issue_analysis'), 0);
+    assert.equal((await openIssue(other)).data.data.isAnalyzing, false);
+  });
+
+  test('동시에 두 번 시작해도 한 번만 분석한다', async () => {
     const user = await env.createUser();
-    const repoId = await createAnalyzedRepository(user);
-    const request = () => env.call('POST', `/repositories/${repoId}/issues/1/analysis`, { user });
+    const issueId = await createIssue(user);
 
-    env.flask.on('POST /repositories/pallets/flask/issue-analysis', {
-      status: 502,
-      body: { error_code: 'GENERATION_FAILED' },
-    });
-    assert.equal((await request()).data.errorType, 'GENERATION_FAILED');
-    // 결과에 빠진 것이 있으면 저장하지 않는다.
-    env.flask.on('POST /repositories/pallets/flask/issue-analysis', {
-      ...RESULT,
-      solution: null,
-    });
-    assert.equal((await request()).status, 500);
+    const results = await Promise.all([analyze(user, issueId), analyze(user, issueId)]);
 
-    assert.equal((await env.query('SELECT * FROM issue_analyses')).length, 0);
+    assert.ok(results.every((item) => item.data.at(-1).type === 'done'));
+    assert.equal(env.flask.count(ANALYZE), 1);
+    assert.equal(await usageOf(user, 'issue_analysis'), 1);
+  });
+
+  test('화면을 닫아도 끝까지 분석해 저장한다', async () => {
+    const user = await env.createUser();
+    const issueId = await createIssue(user);
+    let finish;
+    const waiting = new Promise((resolve) => (finish = resolve));
+    streamFrom(ANALYZE, STEP, () => waiting, { type: 'done', analysis: RESULT });
+
+    const controller = new AbortController();
+    const response = await fetch(`${env.url}/issues/${issueId}/analysis`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${user.token}`, Cookie: 'githubAccessToken=t' },
+      signal: controller.signal,
+    });
+    const { value } = await response.body.getReader().read();
+    assert.deepEqual(JSON.parse(Buffer.from(value)), STEP);
+    controller.abort();
+
+    // 서버를 끌 때도 끝나기를 기다린다.
+    const { default: analysisService } = await import('../services/analysisService.js');
+    const stopping = analysisService.waitForRunning();
+    finish();
+    await stopping;
+    assert.equal((await env.query('SELECT * FROM analyses')).length, 1);
+  });
+
+  test('실패하면 저장하거나 세지 않고 다시 시도할 수 있다', async () => {
+    const user = await env.createUser();
+    const issueId = await createIssue(user);
+    const failure = (error_code) => ({ type: 'error', error_code, message: '분석 서버 문구' });
+
+    for (const [events, errorType, isExplained] of [
+      [[STEP, failure('GENERATION_FAILED')], 'GENERATION_FAILED', false],
+      [[STEP, failure('REPOSITORY_SIZE_EXCEEDED')], 'REPOSITORY_SIZE_EXCEEDED', true],
+      [[STEP], 'AI_SERVER_UNAVAILABLE', false],
+    ]) {
+      streamFrom(ANALYZE, ...events);
+      const last = (await analyze(user, issueId)).data.at(-1);
+      assert.deepEqual([last.type, last.errorType], ['error', errorType]);
+      assert.equal(last.message === '분석 서버 문구', isExplained);
+    }
+    // 아무것도 보내지 않고 실패하면 상태 코드로 알린다.
+    streamFrom(ANALYZE, failure('GENERATION_FAILED'));
+    assert.equal((await analyze(user, issueId)).status, 502);
+    assert.equal((await env.query('SELECT * FROM analyses')).length, 0);
     assert.equal(await usageOf(user, 'issue_analysis'), 0);
 
-    env.flask.on('POST /repositories/pallets/flask/issue-analysis', RESULT);
-    assert.equal((await request()).data.data.summary, '요약');
+    finishWith();
+    assert.equal((await analyze(user, issueId)).data.at(-1).type, 'done');
   });
 
-  test('내 저장소의 이슈만 검색하고 최근 본 이슈를 기록한다', async () => {
-    const [user, other] = [await env.createUser('a'), await env.createUser('b')];
-    await createAnalyzedRepository(user, {
-      issues: [githubIssue(1, { title: '100% 오류' }), githubIssue(2, { title: '100 오류' })],
-    });
-    const list = (who, query = '') => env.call('GET', `/issues${query}`, { user: who });
+  test('AI로 만든 코드를 받지 않는 프로젝트면 수정안을 만들지 않게 한다', async () => {
+    const user = await env.createUser();
+    const issueId = await createIssue(user, { files: { 'CONTRIBUTING.md': 'No AI.' } });
+    const policy = { level: 'prohibited', summary: '금지', quote: 'No AI.', path: null };
+    await env.query('DELETE FROM contribution_policies');
+    env.flask.on(POLICY, policy);
+    finishWith({ changes: [], change_status: 'not_allowed' });
 
-    assert.equal((await list(user)).data.data.length, 2);
-    assert.equal((await list(other)).data.data.length, 0);
-    const found = (await list(user, `?search=${encodeURIComponent('100%')}`)).data.data;
-    assert.deepEqual(found.map((issue) => issue.githubIssueNumber), [1]);
-    assert.equal((await list(user, '?state=wrong')).status, 400);
+    const { analysis } = (await analyze(user, issueId)).data.at(-1);
+    assert.equal(env.flask.requests.at(-1).body.allow_changes, false);
+    assert.equal(analysis.contribution.level, 'caution');
 
-    const saved = await env.call('POST', `/issues/${found[0].issueId}/recent`, { user });
-    assert.equal(saved.status, 204);
-    assert.equal((await env.call('POST', '/issues/999999/recent', { user })).status, 404);
-    const recent = await env.call('GET', '/issues/recent?search=flask', { user });
-    assert.equal(recent.data.data[0].githubIssueNumber, 1);
-    assert.ok(recent.data.data[0].viewedAt);
+    streamFrom(CHAT, { type: 'done', answer: '답변', sources: [] });
+    await env.call('POST', `/issues/${issueId}/chat`, { user, body: { question: '질문' } });
+    assert.equal(env.flask.requests.at(-1).body.allow_changes, false);
 
-    // 고정한 이슈는 다시 불러와도 맨 위에 있다.
-    const before = (await list(user)).data.data.map((issue) => issue.issueId);
-    const pin = (issueId, isPinned) =>
-      env.call('PATCH', `/issues/${issueId}/pin`, { user, body: { isPinned } });
-    await pin(before[1], true);
-    const pinned = (await list(user)).data.data;
-    assert.deepEqual(
-      pinned.map((issue) => [issue.issueId, issue.isPinned]),
-      [[before[1], true], [before[0], false]]
+    // 규칙을 모르면 비용을 쓰지 않는다.
+    await env.query('DELETE FROM contribution_policies');
+    await env.query('DELETE FROM analyses');
+    env.flask.on(POLICY, { status: 502, body: {} });
+    assert.equal((await analyze(user, issueId)).data.errorType, 'POLICY_UNAVAILABLE');
+    assert.equal(env.flask.count(ANALYZE), 1);
+  });
+
+  test('분석할 수 없는 이슈는 미리 알리고 시작하지 않는다', async () => {
+    const [user, owner] = [await env.createUser(), await createOwner()];
+    for (const [options, errorType] of [
+      [{ repository: { isPrivate: true } }, 'REPOSITORY_ACCESS_DENIED'],
+      [{ repository: { isArchived: true } }, 'REPOSITORY_ARCHIVED'],
+      [{ issue: { state: 'CLOSED' } }, 'ISSUE_CLOSED'],
+      [{ repository: { diskUsage: 200 * 1024 } }, 'REPOSITORY_SIZE_EXCEEDED'],
+    ]) {
+      const issueId = await createIssue(user, options);
+      const { analysisBlock } = (await openIssue(user)).data.data;
+      const { data } = await analyze(user, issueId);
+      assert.equal(data.errorType, errorType);
+      assert.equal(data.message, analysisBlock);
+    }
+    assert.equal(env.flask.count(ANALYZE), 0);
+
+    // 큰 저장소와 횟수 제한은 운영자에게 적용하지 않는다.
+    const issueId = await createIssue(owner, { repository: { diskUsage: 200 * 1024 } });
+    assert.equal((await analyze(owner, issueId)).data.at(-1).type, 'done');
+    assert.equal(await usageOf(owner, 'issue_analysis'), 0);
+    const [visitor, { usage, maxRepositoryMb }] = await Promise.all(
+      [user, owner].map(async (who) => (await env.call('GET', '/account', { user: who })).data.data)
     );
-    await pin(before[1], false);
-    assert.deepEqual((await list(user)).data.data.map((issue) => issue.issueId), before);
-    assert.equal((await pin(999999, true)).status, 404);
+    assert.deepEqual([visitor.maxRepositoryMb, maxRepositoryMb], [100, null]);
+    assert.deepEqual(usage.map((item) => [item.kind, item.limit]), [
+      ['issue_analysis', null],
+      ['chat_message', null],
+    ]);
+    assert.equal((await analyze(user, 999999)).status, 404);
+  });
+
+  test('이슈나 관련 코드가 바뀐 뒤에만 다시 분석한다', async () => {
+    const [user, owner] = [await env.createUser(), await createOwner()];
+    const issueId = await createAnalyzedIssue(user);
+    const redo = (who) => analyze(who, issueId, { isRedo: true });
+    const staleReasons = async () => (await openIssue(user)).data.data.analysis.staleReasons;
+
+    assert.deepEqual(await staleReasons(), []);
+    assert.equal((await redo(user)).data.errorType, 'ANALYSIS_UP_TO_DATE');
+    // 변경을 확인하지 못해도 저장된 분석은 볼 수 있다.
+    env.github.on(COMPARE, { status: 404 });
+    assert.deepEqual(await staleReasons(), []);
+
+    env.github.on(COMPARE, { files: [{ filename: 'docs/a.md' }] });
+    assert.deepEqual(await staleReasons(), []);
+    env.github.on(COMPARE, { files: [{ filename: 'src/new.py', previous_filename: 'src/a.py' }] });
+    assert.deepEqual(await staleReasons(), ['code']);
+    finishWith({ summary: '새 요약' });
+    assert.equal((await redo(user)).data.at(-1).analysis.summary, '새 요약');
+
+    mockGithub({ issue: { updatedAt: '2026-02-01T00:00:00Z' } });
+    assert.deepEqual(await staleReasons(), ['issue']);
+
+    // 공개한 예시는 다른 사람이 바꿀 수 없다.
+    await env.call('PATCH', `/admin/examples/${issueId}`, { user: owner, body: { isExample: true } });
+    assert.equal((await redo(user)).status, 403);
+    const { analysis } = (await redo(owner)).data.at(-1);
+    assert.equal(analysis.isExample, true);
+    assert.deepEqual(await staleReasons(), []);
   });
 });
 
 test('운영자가 공개한 분석만 로그인하지 않고 볼 수 있다', async () => {
   const owner = await createOwner();
-  const repoId = await createAnalyzedRepository(owner);
-  const [issue] = (await env.call('GET', `/repositories/${repoId}/issues`, { user: owner })).data
-    .data;
+  const issueId = await createIssue(owner);
   const publish = (isExample, user = owner) =>
-    env.call('PATCH', `/admin/examples/${issue.issueId}`, { user, body: { isExample } });
+    env.call('PATCH', `/admin/examples/${issueId}`, { user, body: { isExample } });
   const examples = async () => (await env.call('GET', '/examples')).data.data;
-  const detail = () => env.call('GET', `/examples/${issue.issueId}`);
+  const detail = () => env.call('GET', `/examples/${issueId}`);
 
   assert.equal((await publish(true)).data.errorType, 'ANALYSIS_NOT_FOUND');
-  await env.query(
-    `INSERT INTO issue_analyses
-       (issue_id, summary, solution, related_files_json, code_snippets_json, commit_sha)
-     VALUES (?, '요약', '해결', '[]', '[]', ?)`,
-    [issue.issueId, 'a'.repeat(40)]
-  );
+  await analyze(owner, issueId);
   assert.deepEqual(await examples(), []);
   assert.equal((await detail()).status, 404);
   assert.equal((await publish(true, await env.createUser())).status, 403);
@@ -630,12 +691,12 @@ test('운영자가 공개한 분석만 로그인하지 않고 볼 수 있다', a
   // 이미 공개한 이슈를 다시 공개해도 된다.
   assert.equal((await publish(true)).status, 204);
   assert.deepEqual(
-    (await examples()).map(({ issueId, summary }) => ({ issueId, summary })),
-    [{ issueId: issue.issueId, summary: '요약' }]
+    (await examples()).map(({ issueId: id, summary }) => [id, summary]),
+    [[issueId, '요약']]
   );
   const { data } = await detail();
-  assert.equal(data.data.title, issue.title);
-  assert.equal(data.data.analysis.solution, '해결');
+  assert.equal(data.data.title, '이슈 1');
+  assert.equal(data.data.analysis.contribution.level, 'ok');
   assert.equal('comments' in data.data, false);
 
   await publish(false);
@@ -644,134 +705,87 @@ test('운영자가 공개한 분석만 로그인하지 않고 볼 수 있다', a
 });
 
 describe('질문', () => {
-  const CHAT = 'POST /repositories/pallets/flask/chat';
   const DONE = { type: 'done', answer: '답변', sources: [] };
-  const ask = (user, repoId, content = '질문') =>
-    env.call('POST', `/repositories/${repoId}/chat`, { user, body: { question: content } });
-  const messages = async (user, repoId) =>
-    (await env.call('GET', `/repositories/${repoId}/chat`, { user })).data.data;
+  const ask = (user, issueId, content = '질문') =>
+    env.call('POST', `/issues/${issueId}/chat`, { user, body: { question: content } });
+  const messages = async (user, issueId) =>
+    (await env.call('GET', `/issues/${issueId}/chat`, { user })).data.data;
 
-  // 분석 서버가 이벤트를 차례로 보낸다. 함수는 그 자리에서 실행한다.
-  const answerWith = (...events) =>
-    env.flask.on(CHAT, () => ({
-      status: 200,
-      body: (async function* () {
-        for (const event of events) {
-          if (typeof event === 'function') await event();
-          else yield event;
-        }
-      })(),
-    }));
-
-  test('답변 과정을 그대로 전하고 이전 대화를 함께 보낸다', async () => {
+  test('분석한 커밋과 결과, 이전 대화를 함께 보낸다', async () => {
     const [user, other] = [await env.createUser('a'), await env.createUser('b')];
-    const repoId = await createAnalyzedRepository(user);
+    const issueId = await createAnalyzedIssue(user);
     const sources = [{ path: 'src/a.py', startLine: 1, endLine: 2, githubUrl: 'u' }];
     const progress = [
       { type: 'step', step: { type: 'read', target: 'src/a.py' } },
       { type: 'text', text: '답변' },
     ];
-    answerWith(...progress, {
+    streamFrom(CHAT, ...progress, {
       ...DONE,
       sources: [{ path: 'src/a.py', start_line: 1, end_line: 2, github_url: 'u' }],
     });
 
-    await ask(user, repoId, '첫 질문');
-    const { data, headers } = await ask(user, repoId, '둘째 질문');
+    await ask(user, issueId, '첫 질문');
+    const { data } = await ask(user, issueId, '둘째 질문');
     assert.deepEqual(data, [...progress, { ...DONE, sources }]);
-    assert.equal(headers.get('x-accel-buffering'), 'no');
 
     const sent = env.flask.requests.at(-1).body;
+    assert.deepEqual(
+      [sent.commit_sha, sent.issue, sent.analysis.cause, sent.allow_changes],
+      [COMMIT, { title: '이슈 1', body: '본문' }, '원인', true]
+    );
     assert.deepEqual(
       sent.messages.map((message) => message.content),
       ['첫 질문', '답변', '둘째 질문']
     );
-    const saved = await messages(user, repoId);
+    const saved = await messages(user, issueId);
     assert.equal(saved.length, 4);
     assert.deepEqual(saved[1].sources, sources);
-    assert.deepEqual(await messages(other, repoId), []);
+    assert.deepEqual(await messages(other, issueId), []);
 
-    await env.call('DELETE', `/repositories/${repoId}/chat`, { user });
-    assert.deepEqual(await messages(user, repoId), []);
-  });
-
-  test('쓰는 대로 보내고, 화면을 닫아도 답변을 저장한다', async () => {
-    const user = await env.createUser();
-    const repoId = await createAnalyzedRepository(user);
-    let finish;
-    const closed = new Promise((resolve) => (finish = resolve));
-    answerWith({ type: 'text', text: '답' }, () => closed, { type: 'text', text: '변' }, DONE);
-
-    const controller = new AbortController();
-    const response = await fetch(`${env.url}/repositories/${repoId}/chat`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${user.token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question: '질문' }),
-      signal: controller.signal,
-    });
-    // 답변이 끝나기 전인데도 첫 조각을 받는다.
-    const { value } = await response.body.getReader().read();
-    assert.deepEqual(JSON.parse(Buffer.from(value)), { type: 'text', text: '답' });
-
-    controller.abort();
-    finish();
-    const saved = await waitFor(async () => {
-      const list = await messages(user, repoId);
-      return list.length > 0 && list;
-    });
-    assert.deepEqual(saved.map((message) => message.content), ['질문', '답변']);
+    await env.call('DELETE', `/issues/${issueId}/chat`, { user });
+    assert.deepEqual(await messages(user, issueId), []);
   });
 
   test('답변에 실패한 질문은 저장하거나 세지 않는다', async () => {
     const user = await env.createUser();
-    const repoId = await createAnalyzedRepository(user);
+    const issueId = await createIssue(user);
+    assert.equal((await ask(user, issueId)).data.errorType, 'ANALYSIS_REQUIRED');
+    await analyze(user, issueId);
+
     const text = { type: 'text', text: '답' };
     const disconnect = async () => {
       // 앞에서 보낸 글이 도착한 뒤에 끊는다.
       await new Promise((resolve) => setTimeout(resolve, 50));
       throw new Error('연결 끊김');
     };
-
-    env.flask.on(CHAT, { status: 404, body: { error_code: 'INDEX_NOT_FOUND' } });
-    const rejected = await ask(user, repoId);
-    assert.equal(rejected.status, 409);
-    assert.equal(rejected.data.errorType, 'ANALYSIS_REQUIRED');
-
     const failure = { type: 'error', error_code: 'GENERATION_FAILED', message: '내부 문구' };
     for (const [events, errorType] of [
       [[text, failure], 'GENERATION_FAILED'],
-      [[text], 'AI_SERVER_UNAVAILABLE'],
       [[text, disconnect], 'AI_SERVER_UNAVAILABLE'],
     ]) {
-      answerWith(...events);
-      const last = (await ask(user, repoId)).data.at(-1);
-      assert.equal(last.type, 'error');
-      assert.equal(last.errorType, errorType);
+      streamFrom(CHAT, ...events);
+      const last = (await ask(user, issueId)).data.at(-1);
+      assert.deepEqual([last.type, last.errorType], ['error', errorType]);
       assert.notEqual(last.message, '내부 문구');
     }
-
-    // 아무것도 보내지 않고 실패하면 상태 코드로 알린다.
-    answerWith(failure);
-    assert.equal((await ask(user, repoId)).status, 502);
-
-    assert.deepEqual(await messages(user, repoId), []);
+    assert.deepEqual(await messages(user, issueId), []);
     assert.equal(await usageOf(user, 'chat_message'), 0);
   });
 
   test('사용자별 한도와 서비스 전체 한도를 지킨다', async () => {
     const [user, other] = [await env.createUser('a'), await env.createUser('b')];
-    const repoId = await createAnalyzedRepository(user);
-    answerWith(DONE);
+    const issueId = await createAnalyzedIssue(user);
+    streamFrom(CHAT, DONE);
 
     // 동시에 보내도 2번까지만 허용한다.
     const statuses = (
-      await Promise.all([1, 2, 3, 4].map(() => ask(user, repoId)))
+      await Promise.all([1, 2, 3, 4].map(() => ask(user, issueId)))
     ).map((item) => item.status);
     assert.deepEqual(statuses.sort(), [200, 200, 429, 429]);
 
-    assert.equal((await ask(other, repoId)).status, 200);
-    assert.match((await ask(other, repoId)).data.message, /서비스 전체/);
-    assert.equal((await ask(await createOwner(), repoId)).status, 200);
+    assert.equal((await ask(other, issueId)).status, 200);
+    assert.match((await ask(other, issueId)).data.message, /서비스 전체/);
+    assert.equal((await ask(await createOwner(), issueId)).status, 200);
 
     const account = await env.call('GET', '/account', { user });
     const usage = account.data.data.usage.find((item) => item.kind === 'chat_message');
@@ -795,48 +809,12 @@ test('AI 사용량은 운영자만 볼 수 있다', async () => {
   }
 });
 
-describe('알림', () => {
-  test('로그인 쿠키가 있어야 연결되고 내 분석 결과를 받는다', async () => {
-    const user = await env.createUser();
-    const { hashToken } = await import('../utils/tokens.js');
-    await env.query(
-      `UPDATE users SET refresh_token = ?, refresh_token_expires_at = NOW() + INTERVAL 1 DAY
-       WHERE user_id = ?`,
-      [hashToken('session'), user.userId]
-    );
-    assert.equal((await env.call('GET', '/notifications/stream')).status, 401);
-
-    const stream = await fetch(`${env.url}/notifications/stream`, {
-      headers: { Cookie: 'refreshToken=session' },
-    });
-    const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
-    assert.match((await reader.read()).value, /connected/);
-
-    mockRepository();
-    await analyze(user);
-    await sendCallback({ user_ids: [user.userId] });
-    assert.match((await reader.read()).value, /analysis_complete/);
-    await reader.cancel();
-  });
-
-  test('메일을 설정하지 않은 서버에서는 메일 알림을 켤 수 없다', async () => {
-    const user = await env.createUser();
-    const setting = await env.call('GET', '/notifications/email', { user });
-    assert.equal(setting.data.data.isAvailable, false);
-    const response = await env.call('PUT', '/notifications/email', {
-      user,
-      body: { isEnabled: true },
-    });
-    assert.equal(response.data.errorType, 'EMAIL_DISABLED');
-  });
-});
-
 test('예상하지 못한 오류의 내용은 응답에 넣지 않는다', async () => {
   const user = await env.createUser();
+  mockGithub();
   await env.query('RENAME TABLE licenses TO licenses_hidden');
   try {
-    mockRepository();
-    const response = await analyze(user);
+    const response = await env.call('GET', '/repositories/pallets/flask', { user });
     assert.equal(response.status, 500);
     assert.equal(response.data.errorType, 'INTERNAL_ERROR');
     assert.doesNotMatch(JSON.stringify(response.data), /licenses/);
@@ -855,8 +833,8 @@ test('예전 구조에 저장한 분석 결과를 새 테이블로 옮긴다', a
     // 구조 변경 기록이 없는, 처음 배포한 상태를 만든다.
     await admin.query(await readFile(initial, 'utf8'));
     await admin.query(`
-      INSERT INTO repositories (repo_id, github_repo_id, full_name, html_url, readme_summary_gpt)
-        VALUES (1, 1, 'a/b', 'u', 'README 요약');
+      INSERT INTO repositories (repo_id, github_repo_id, full_name, html_url)
+        VALUES (1, 1, 'a/b', 'u');
       INSERT INTO issues (issue_id, repo_id, github_issue_id, github_issue_number, title, html_url,
           summary_gpt, solution_suggestion_gpt, analyzed_at, analyzed_commit_sha,
           created_at_github, updated_at_github)
@@ -868,28 +846,37 @@ test('예전 구조에 저장한 분석 결과를 새 테이블로 옮긴다', a
                (1, 'file', 'a.py', 'fa', NULL, NULL, NULL, NULL),
                (1, 'snippet', 'b.py', 'sb', 3, 9, 'x = "1"', '설명');`);
 
-    assert.equal((await setupDatabase(admin))[0], '001_initial.sql');
+    assert.equal((await setupDatabase(admin)).length, 3);
     assert.deepEqual(await setupDatabase(admin), []);
 
-    const [analyses] = await admin.query('SELECT * FROM issue_analyses');
+    const [analyses] = await admin.query('SELECT * FROM analyses');
     assert.equal(analyses.length, 1);
-    assert.deepEqual(analyses[0].steps_json, []);
-    assert.deepEqual(analyses[0].related_files_json, [
-      { path: 'b.py', githubUrl: 'fb' },
-      { path: 'a.py', githubUrl: 'fa' },
-    ]);
-    assert.deepEqual(analyses[0].code_snippets_json, [
-      {
-        path: 'b.py',
-        githubUrl: 'sb',
-        startLine: 3,
-        endLine: 9,
-        code: 'x = "1"',
-        explanation: '설명',
-      },
-    ]);
-    const [[repository]] = await admin.query('SELECT readme_summary FROM repositories');
-    assert.equal(repository.readme_summary, 'README 요약');
+    assert.equal(analyses[0].commit_sha, COMMIT);
+    assert.deepEqual(analyses[0].result_json, {
+      summary: '요약',
+      discussion: '',
+      cause: '',
+      approach: '해결',
+      verification: '',
+      files: [
+        { path: 'b.py', githubUrl: 'fb' },
+        { path: 'a.py', githubUrl: 'fa' },
+      ],
+      tests: [],
+      snippets: [
+        {
+          path: 'b.py',
+          githubUrl: 'sb',
+          startLine: 3,
+          endLine: 9,
+          code: 'x = "1"',
+          explanation: '설명',
+        },
+      ],
+      changes: [],
+      changeStatus: 'none',
+      steps: [],
+    });
   } finally {
     await admin.query('DROP DATABASE aissue_migration; USE aissue_test');
   }

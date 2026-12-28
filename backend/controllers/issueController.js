@@ -1,41 +1,33 @@
-import issueAnalysisService from '../services/issueAnalysisService.js';
+import analysisService from '../services/analysisService.js';
+import chatService from '../services/chatService.js';
 import issueService from '../services/issueService.js';
+import { streamEvents } from '../utils/eventStream.js';
 import {
   parseBoolean,
   parseId,
-  parseIssueState,
   parsePaging,
-  parseSearch,
+  parseRepository,
+  parseText,
 } from '../utils/validators.js';
+
+const MAX_QUESTION_LENGTH = 1000;
 
 const parseIssueId = (req) => parseId(req.params.issueId, '이슈 ID');
 
-const parseIssuePath = (req) => ({
-  repoId: parseId(req.params.repoId, '저장소 ID'),
-  issueNumber: parseId(req.params.issueNumber, '이슈 번호'),
-});
-
-// 내 저장소들의 이슈 목록
-async function getMyIssues(req, res) {
-  const issues = await issueService.getMyIssues(req.user.userId, {
-    ...parsePaging(req.query),
-    state: parseIssueState(req.query.state),
-    search: parseSearch(req.query.search),
+// GitHub 주소의 소유자, 저장소, 번호로 이슈를 연다.
+async function openIssue(req, res) {
+  const issue = await issueService.open({
+    userId: req.user.userId,
+    ...parseRepository(req.params),
+    issueNumber: parseId(req.params.issueNumber, '이슈 번호'),
+    githubAccessToken: req.githubAccessToken,
   });
-  res.json({ data: issues });
+  res.json({ data: issue });
 }
 
 async function getRecentIssues(req, res) {
-  const issues = await issueService.getRecentIssues(req.user.userId, {
-    ...parsePaging(req.query),
-    search: parseSearch(req.query.search),
-  });
+  const issues = await issueService.getRecent(req.user.userId, parsePaging(req.query));
   res.json({ data: issues });
-}
-
-async function saveRecentIssue(req, res) {
-  await issueService.saveRecent(req.user.userId, parseIssueId(req));
-  res.sendStatus(204);
 }
 
 async function updatePin(req, res) {
@@ -44,36 +36,43 @@ async function updatePin(req, res) {
   res.sendStatus(204);
 }
 
-async function getRepositoryIssues(req, res) {
-  const issues = await issueService.getRepositoryIssues(
-    parseId(req.params.repoId, '저장소 ID'),
-    parseIssueState(req.query.state)
+async function analyze(req, res) {
+  const issueId = parseIssueId(req);
+  const isRedo = parseBoolean(req.body?.isRedo ?? false, 'isRedo');
+  await streamEvents(req, res, async (onEvent) => ({
+    analysis: await analysisService.analyze({
+      userId: req.user.userId,
+      issueId,
+      isRedo,
+      githubAccessToken: req.githubAccessToken,
+      onEvent,
+    }),
+  }));
+}
+
+async function getMessages(req, res) {
+  res.json({ data: await chatService.getMessages(req.user.userId, parseIssueId(req)) });
+}
+
+async function ask(req, res) {
+  const issueId = parseIssueId(req);
+  const question = parseText(req.body?.question, '질문', MAX_QUESTION_LENGTH);
+  await streamEvents(req, res, (onEvent) =>
+    chatService.ask({ userId: req.user.userId, issueId, question, onEvent })
   );
-  res.json({ data: issues });
 }
 
-async function getIssueDetails(req, res) {
-  const { repoId, issueNumber } = parseIssuePath(req);
-  const { githubAccessToken } = req.cookies;
-  res.json({
-    data: await issueService.getDetails(repoId, issueNumber, githubAccessToken),
-  });
-}
-
-async function analyzeIssue(req, res) {
-  const analysis = await issueAnalysisService.analyze({
-    userId: req.user.userId,
-    ...parseIssuePath(req),
-  });
-  res.json({ data: analysis });
+async function resetChat(req, res) {
+  await chatService.reset(req.user.userId, parseIssueId(req));
+  res.sendStatus(204);
 }
 
 export default {
-  getMyIssues,
+  openIssue,
   getRecentIssues,
-  saveRecentIssue,
   updatePin,
-  getRepositoryIssues,
-  getIssueDetails,
-  analyzeIssue,
+  analyze,
+  getMessages,
+  ask,
+  resetChat,
 };
