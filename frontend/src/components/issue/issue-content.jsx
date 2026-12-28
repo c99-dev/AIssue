@@ -11,9 +11,12 @@ export default function IssueContent({ issue }) {
         <MarkdownRenderer>{issue.body || '본문이 없습니다.'}</MarkdownRenderer>
         <IssueLabels labels={issue.labels} />
       </article>
-      <section className="space-y-4 border-t p-4 md:p-6">
-        <Comments comments={issue.comments} />
-      </section>
+      {/* 로그인 없이 보는 예시에는 댓글이 없다. */}
+      {issue.comments !== undefined && (
+        <section className="space-y-4 border-t p-4 md:p-6">
+          <Comments comments={issue.comments} />
+        </section>
+      )}
     </Card>
   );
 }

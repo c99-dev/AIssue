@@ -125,6 +125,24 @@ async function findByNumber(repoId, issueNumber) {
   return row ? toIssue(row) : null;
 }
 
+async function findExamples() {
+  const rows = await Database.query(
+    `SELECT ${LIST_COLUMNS}, a.summary ${FROM_ISSUES}
+     WHERE a.is_example
+     ORDER BY a.analyzed_at DESC, i.issue_id DESC`
+  );
+  return rows.map((row) => ({ ...toIssue(row), summary: row.summary }));
+}
+
+async function findExample(issueId) {
+  const [row] = await Database.query(
+    `SELECT i.*, r.full_name, a.analyzed_at ${FROM_ISSUES}
+     WHERE i.issue_id = ? AND a.is_example`,
+    [issueId]
+  );
+  return row ? toIssue(row) : null;
+}
+
 // 열린 이슈를 저장한다. 전체를 받았으면 목록에 없는 이슈는 닫힌 것으로 바꾼다.
 async function syncOpenIssues(repoId, issues, isComplete) {
   await Database.transaction(async (query) => {
@@ -170,5 +188,7 @@ export default {
   saveRecent,
   updatePin,
   findByNumber,
+  findExamples,
+  findExample,
   syncOpenIssues,
 };

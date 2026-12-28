@@ -10,6 +10,7 @@ CREATE TABLE `issue_analyses` (
   `steps_json` JSON NOT NULL DEFAULT (JSON_ARRAY()) COMMENT 'AI가 검색하고 읽은 순서',
   `commit_sha` CHAR(40) NOT NULL COMMENT '분석한 커밋',
   `analyzed_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `is_example` BOOLEAN NOT NULL DEFAULT FALSE COMMENT '로그인하지 않아도 볼 수 있는 예시',
   PRIMARY KEY (`issue_id`),
   CONSTRAINT `FK_issue_analyses_issues` FOREIGN KEY (`issue_id`) REFERENCES `issues` (`issue_id`) ON DELETE CASCADE
 );

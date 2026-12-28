@@ -106,7 +106,7 @@ export default function HomePage() {
             size="lg"
             className="border border-white/40 bg-white/10 hover:bg-white/20"
           >
-            <Link to="/#features">기능 살펴보기</Link>
+            <Link to="/examples">로그인 없이 예시 보기</Link>
           </Button>
         </div>
       </section>

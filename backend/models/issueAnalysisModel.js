@@ -9,6 +9,7 @@ function toAnalysis(row) {
     steps: row.steps_json,
     commitSha: row.commit_sha,
     analyzedAt: row.analyzed_at,
+    isExample: Boolean(row.is_example),
   };
 }
 
@@ -37,4 +38,13 @@ async function save(issueId, analysis) {
   );
 }
 
-export default { findByIssueId, save };
+// 분석하지 않은 이슈면 false
+async function updateExample(issueId, isExample) {
+  const { affectedRows } = await Database.query(
+    'UPDATE issue_analyses SET is_example = ? WHERE issue_id = ?',
+    [isExample, issueId]
+  );
+  return affectedRows > 0;
+}
+
+export default { findByIssueId, save, updateExample };

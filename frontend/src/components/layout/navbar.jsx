@@ -16,6 +16,7 @@ import {
 } from '../ui/dropdown-menu';
 
 const HOME_MENU = [
+  { href: '/examples', label: '예시 분석' },
   { href: '/#features', label: '기능' },
   { href: '/#guide', label: '이용 안내' },
 ];

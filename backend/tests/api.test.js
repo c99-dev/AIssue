@@ -605,6 +605,44 @@ describe('이슈', () => {
   });
 });
 
+test('운영자가 공개한 분석만 로그인하지 않고 볼 수 있다', async () => {
+  const owner = await createOwner();
+  const repoId = await createAnalyzedRepository(owner);
+  const [issue] = (await env.call('GET', `/repositories/${repoId}/issues`, { user: owner })).data
+    .data;
+  const publish = (isExample, user = owner) =>
+    env.call('PATCH', `/admin/examples/${issue.issueId}`, { user, body: { isExample } });
+  const examples = async () => (await env.call('GET', '/examples')).data.data;
+  const detail = () => env.call('GET', `/examples/${issue.issueId}`);
+
+  assert.equal((await publish(true)).data.errorType, 'ANALYSIS_NOT_FOUND');
+  await env.query(
+    `INSERT INTO issue_analyses
+       (issue_id, summary, solution, related_files_json, code_snippets_json, commit_sha)
+     VALUES (?, '요약', '해결', '[]', '[]', ?)`,
+    [issue.issueId, 'a'.repeat(40)]
+  );
+  assert.deepEqual(await examples(), []);
+  assert.equal((await detail()).status, 404);
+  assert.equal((await publish(true, await env.createUser())).status, 403);
+
+  assert.equal((await publish(true)).status, 204);
+  // 이미 공개한 이슈를 다시 공개해도 된다.
+  assert.equal((await publish(true)).status, 204);
+  assert.deepEqual(
+    (await examples()).map(({ issueId, summary }) => ({ issueId, summary })),
+    [{ issueId: issue.issueId, summary: '요약' }]
+  );
+  const { data } = await detail();
+  assert.equal(data.data.title, issue.title);
+  assert.equal(data.data.analysis.solution, '해결');
+  assert.equal('comments' in data.data, false);
+
+  await publish(false);
+  assert.deepEqual(await examples(), []);
+  assert.equal((await detail()).status, 404);
+});
+
 describe('질문', () => {
   const CHAT = 'POST /repositories/pallets/flask/chat';
   const DONE = { type: 'done', answer: '답변', sources: [] };
