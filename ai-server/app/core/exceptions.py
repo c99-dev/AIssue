@@ -1,45 +1,64 @@
-"""공통 예외 클래스 정의"""
+"""API 응답 코드와 연결되는 애플리케이션 예외
+
+error_code는 Express와 화면이 실패 원인을 구분하는 데 쓴다. 원인을 감싸서 다시
+던지면 코드가 사라지므로, 잡은 예외는 그대로 전달한다.
+"""
 
 
-class EmbeddingError(Exception):
-    """임베딩 관련 오류를 위한 사용자 정의 예외 클래스"""
+class AppError(Exception):
+    error_code = "INTERNAL_ERROR"
+    status_code = 500
 
-    pass
-
-
-class RepositoryError(Exception):
-    """저장소 관련 오류를 위한 사용자 정의 예외 클래스"""
-
-    pass
-
-
-class IndexingError(Exception):
-    """인덱싱 관련 오류를 위한 사용자 정의 예외 클래스"""
-
-    pass
-
-
-class RepositorySizeError(IndexingError):
-    """저장소 크기 초과 오류를 위한 사용자 정의 예외 클래스"""
-
-    pass
-
-
-class RAGError(Exception):
-    """RAG 관련 오류를 위한 사용자 정의 예외 클래스"""
-
-    pass
-
-
-class ServiceError(Exception):
-    """서비스 레벨 오류를 위한 사용자 정의 예외 클래스"""
-
-    def __init__(self, message, error_code=None):
+    def __init__(self, message: str):
         super().__init__(message)
-        self.error_code = error_code
+        self.message = message
 
 
-class ValidationError(ValueError):
-    """입력 값 검증 오류를 위한 사용자 정의 예외 클래스"""
+class ConfigurationError(AppError):
+    error_code = "SERVER_NOT_CONFIGURED"
+    status_code = 503
 
-    pass
+
+class ValidationError(AppError):
+    error_code = "VALIDATION_ERROR"
+    status_code = 400
+
+
+class RepositoryNotFoundError(AppError):
+    error_code = "REPOSITORY_NOT_FOUND"
+    status_code = 404
+
+
+class RepositoryTooLargeError(AppError):
+    error_code = "REPOSITORY_SIZE_EXCEEDED"
+    status_code = 413
+
+
+class NoSourceFilesError(AppError):
+    error_code = "NO_SOURCE_FILES"
+    status_code = 422
+
+
+class GitHubError(AppError):
+    error_code = "GITHUB_ERROR"
+    status_code = 502
+
+
+class CloneError(AppError):
+    error_code = "REPOSITORY_CLONE_FAILED"
+    status_code = 502
+
+
+class IndexNotFoundError(AppError):
+    error_code = "INDEX_NOT_FOUND"
+    status_code = 404
+
+
+class EmbeddingError(AppError):
+    error_code = "EMBEDDING_FAILED"
+    status_code = 502
+
+
+class GenerationError(AppError):
+    error_code = "GENERATION_FAILED"
+    status_code = 502

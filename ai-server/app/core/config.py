@@ -1,89 +1,81 @@
+"""환경 변수로 읽는 애플리케이션 설정"""
+
 import os
-from dotenv import load_dotenv, dotenv_values
-from langchain_text_splitters import Language
-import warnings
+from dataclasses import dataclass, field
+from pathlib import Path
 
-# .env 환경 변수 로드 - 명시적 경로 지정
-env_path = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(__file__))), ".env"
-)
-load_dotenv(dotenv_path=env_path)
-
-# .env 파일에서 환경 변수 직접 로드
-env_vars = dotenv_values(dotenv_path=env_path)
+BASE_DIR = Path(__file__).resolve().parents[2]
 
 
+def _env(name: str, default: str = "") -> str:
+    return os.getenv(name, default).strip()
+
+
+def _env_int(name: str, default: int) -> int:
+    value = _env(name)
+    return int(value) if value else default
+
+
+def _env_bool(name: str, default: bool = False) -> bool:
+    value = _env(name)
+    return value.lower() in ("1", "true", "yes", "on") if value else default
+
+
+@dataclass(frozen=True)
 class Config:
-    """애플리케이션 설정 클래스"""
+    # 서버 사이 인증. Express와 같은 값을 써야 한다.
+    internal_api_token: str = field(default="", repr=False)
+    # 분석이 끝나면 결과를 알릴 Express 주소. 요청 본문으로는 받지 않는다.
+    callback_url: str = "http://localhost:3001/internal/analysis-complete"
 
-    # API 키 - .env 파일에서 직접 로드
-    GITHUB_API_TOKEN = env_vars.get("GITHUB_API_TOKEN") or os.getenv("GITHUB_API_TOKEN")
-    GEMINI_API_KEY1 = env_vars.get("GEMINI_API_KEY1") or os.getenv("GEMINI_API_KEY1")
-    GEMINI_API_KEY2 = env_vars.get("GEMINI_API_KEY2") or os.getenv("GEMINI_API_KEY2")
+    gemini_api_key: str = field(default="", repr=False)
+    llm_model: str = "gemini-3.5-flash-lite"
+    embedding_model: str = "gemini-embedding-2"
+    embedding_dimension: int = 768
+    gemini_timeout_seconds: int = 60
+    gemini_max_attempts: int = 4
 
-    # 모델 이름 (지정된 최신 모델, 변경 주의)
-    DEFAULT_EMBEDDING_MODEL = "models/text-embedding-004"
-    DEFAULT_LLM_MODEL = "gemini-2.5-flash-preview-05-20"
+    github_token: str = field(default="", repr=False)
 
-    # 디렉토리 경로
-    BASE_CLONED_DIR = "./cloned_repos"
-    FAISS_INDEX_BASE_DIR = "faiss_indexes"
+    data_dir: Path = BASE_DIR / "data"
 
-    # 인덱싱 및 임베딩 설정
-    CHUNK_SIZE = 2000  # 의미 단위로 분할
-    CHUNK_OVERLAP = 500  # 문맥 보존 강화
-    EMBEDDING_BATCH_SIZE = 64  # Gemini API 임베딩 요청 시 배치 크기
-    FAISS_ADD_BATCH_SIZE = 128  # FAISS 인덱스에 문서 추가 시 배치 크기
-    MAX_RETRIES = 10  # API 호출 최대 재시도 횟수
-    EMBEDDING_DIMENSION = 1024  # 임베딩 벡터 차원 설정
+    # 인덱싱 범위와 비용 상한
+    chunk_size: int = 2000
+    chunk_overlap: int = 200
+    embedding_batch_size: int = 50
+    embedding_workers: int = 2
+    max_source_mb: int = 10
+    max_clone_mb: int = 300
+    max_file_kb: int = 300
+    max_chunks: int = 6000
+    clone_timeout_seconds: int = 120
+    indexing_workers: int = 1
+    max_indexing_attempts: int = 3
 
-    # API 오류별 대기 시간 설정 (초 단위)
-    QUOTA_ERROR_SLEEP_TIME = 5  # 할당량 오류 시 대기 시간
-    GENERAL_API_ERROR_SLEEP_TIME = 3  # 일반 API 오류 시 대기 시간
+    search_top_k: int = 10
+    # hybrid: 벡터 + 키워드 검색, vector: 벡터 검색만
+    search_mode: str = "hybrid"
+    loaded_index_limit: int = 8
 
-    # 로깅 설정
-    LOG_LEVEL = "INFO"  # DEBUG, INFO, WARNING, ERROR, CRITICAL
-    LOG_FORMAT = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    enable_api_docs: bool = False
+    log_level: str = "INFO"
 
-    # 검색 설정
-    DEFAULT_TOP_K = 10
-    DEFAULT_SIMILARITY_THRESHOLD = 0.4
-
-    # API 서비스 설정 추가
-    API_VERSION = "v1"
-    MAX_REPOSITORIES = 100  # 최대 저장소 개수 제한
-    REQUEST_TIMEOUT = 300  # 요청 타임아웃 (초)
-    MAX_REPO_SIZE_MB = 30  # 최대 저장소 크기 (MB)
-
-
-# 지원 언어, 확장자, Langchain Enum 매핑
-LANGUAGE_TO_DETAILS = {
-    "python": {"ext": ".py", "lang_enum": Language.PYTHON},
-    "javascript": {"ext": ".js", "lang_enum": Language.JS},
-    "typescript": {"ext": ".ts", "lang_enum": Language.TS},
-    "java": {"ext": ".java", "lang_enum": Language.JAVA},
-    "c++": {"ext": ".cpp", "lang_enum": Language.CPP},
-    "c": {"ext": ".c", "lang_enum": Language.C},
-    "c#": {"ext": ".cs", "lang_enum": Language.CSHARP},
-    "go": {"ext": ".go", "lang_enum": Language.GO},
-    "ruby": {"ext": ".rb", "lang_enum": Language.RUBY},
-    "php": {"ext": ".php", "lang_enum": Language.PHP},
-    "swift": {"ext": ".swift", "lang_enum": Language.SWIFT},
-    "kotlin": {"ext": ".kt", "lang_enum": Language.KOTLIN},
-    "rust": {"ext": ".rs", "lang_enum": Language.RUST},
-    "scala": {"ext": ".scala", "lang_enum": Language.SCALA},
-    "html": {"ext": ".html", "lang_enum": Language.HTML},
-    "markdown": {"ext": ".md", "lang_enum": Language.MARKDOWN},
-    "solidity": {"ext": ".sol", "lang_enum": Language.SOL},
-    # 추가 언어 지원 시 여기에 추가
-}
-
-if not Config.GEMINI_API_KEY1 or not Config.GEMINI_API_KEY2:
-    warnings.warn(
-        "Gemini API 키(GEMINI_API_KEY1 또는 GEMINI_API_KEY2)가 .env 파일이나 환경 변수에 설정되어 있지 않습니다. "
-        "일부 기능(예: 임베딩) 사용이 제한될 수 있습니다.",
-        UserWarning,
-    )
-    # API 키가 없어도 서버가 시작되도록 기본값 설정
-    Config.GEMINI_API_KEY1 = Config.GEMINI_API_KEY1 or "dummy_key_1"
-    Config.GEMINI_API_KEY2 = Config.GEMINI_API_KEY2 or "dummy_key_2"
+    @classmethod
+    def from_env(cls) -> "Config":
+        return cls(
+            internal_api_token=_env("INTERNAL_API_TOKEN"),
+            callback_url=_env("ANALYSIS_CALLBACK_URL", cls.callback_url),
+            gemini_api_key=_env("GEMINI_API_KEY"),
+            llm_model=_env("GEMINI_LLM_MODEL", cls.llm_model),
+            embedding_model=_env("GEMINI_EMBEDDING_MODEL", cls.embedding_model),
+            embedding_dimension=_env_int(
+                "GEMINI_EMBEDDING_DIMENSION", cls.embedding_dimension
+            ),
+            github_token=_env("GITHUB_TOKEN"),
+            data_dir=Path(_env("DATA_DIR") or cls.data_dir),
+            max_source_mb=_env_int("MAX_SOURCE_MB", cls.max_source_mb),
+            max_chunks=_env_int("MAX_CHUNKS", cls.max_chunks),
+            search_mode=_env("SEARCH_MODE", cls.search_mode),
+            enable_api_docs=_env_bool("ENABLE_API_DOCS"),
+            log_level=_env("LOG_LEVEL", cls.log_level).upper(),
+        )
