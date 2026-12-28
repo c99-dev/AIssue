@@ -1,6 +1,6 @@
 import pytest
 
-from app.indexing.code_splitter import CodeSplitter
+from app.source.code_splitter import CodeSplitter
 
 
 def join(chunks):
@@ -133,3 +133,11 @@ def test_짧은_조각을_이웃에_붙여도_코드가_사라지지_않는다()
 
     assert join(chunks) == text
     assert all(len(chunk.content) >= 200 for chunk in chunks)
+
+
+def test_수천_겹으로_감싼_파일도_나눈다():
+    text = "[\n" * 3000 + "]\n" * 3000
+
+    chunks = CodeSplitter(600).split("nested.js", text)
+
+    assert join(chunks) == text.removesuffix("\n")

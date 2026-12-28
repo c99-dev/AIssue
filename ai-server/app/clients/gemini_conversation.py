@@ -81,9 +81,9 @@ class Conversation:
         self._max_output_tokens = max_output_tokens
         self._thinking = types.ThinkingConfig(thinking_level=thinking_level)
 
-    def request_calls(self, only: str | None = None) -> list[ToolCall]:
-        """모델이 부르려는 도구를 받는다. only를 주면 그 도구만 부를 수 있다."""
-        config = self._config("ANY", [only] if only else None)
+    def request_calls(self, allowed: list[str]) -> list[ToolCall]:
+        """모델이 부르려는 도구를 받는다. allowed에 적은 도구만 부를 수 있다."""
+        config = self._config("ANY", allowed)
         response = self._backend.send(self._contents, config)
         return self._remember(_parts(response))
 

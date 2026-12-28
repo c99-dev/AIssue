@@ -11,8 +11,9 @@ from app.clients.gemini_client import GeminiClient
 from app.clients.gemini_conversation import Tool, ToolCall
 from app.core.exceptions import ConfigurationError, EmbeddingError, GenerationError
 from app.core.repository import RepositoryRef
-from app.search.code_chunk import CodeChunk
 from app.search.embedder import CodeEmbedder
+from app.search.vector_store import VectorStore
+from app.source.code_chunk import CodeChunk
 from app.usage.ai_task import AiTask, Feature
 from app.usage.pricing import TokenUsage
 
@@ -66,7 +67,7 @@ class FakeModels:
             raise self.error
 
 
-TASK = AiTask(Feature.CODE_SEARCH, RepositoryRef("pallets", "click"))
+TASK = AiTask(Feature.ISSUE_ANALYSIS, RepositoryRef("pallets", "click"))
 
 
 class FakeUsage:
@@ -89,22 +90,6 @@ def test_텍스트마다_따로_감싸서_임베딩을_요청한다(config):
     _, contents, options = models.calls[0]
     assert [content.parts[0].text for content in contents] == ["a", "b"]
     assert options.output_dimensionality == config.embedding_dimension
-
-
-def test_인덱싱은_분당_한도가_풀릴_때까지_기다리고_질의는_빨리_실패한다(config):
-    gemini, models = service(config)
-    embedder = CodeEmbedder(gemini, config)
-
-    embedder.embed_documents([CodeChunk("a.py", 1, 1, "코드", "Login.check")], TASK)
-    embedder.embed_query("질문", TASK)
-
-    document, query = (call[2].http_options.retry_options for call in models.calls)
-    waits = [
-        min(document.initial_delay * 2**count, document.max_delay)
-        for count in range(document.attempts - 1)
-    ]
-    assert sum(waits) > 60
-    assert query.attempts == config.gemini_max_attempts
 
 
 def test_임베딩이_하나로_합쳐지면_실패로_본다(config):
@@ -133,48 +118,21 @@ def test_키가_없으면_원인을_알_수_있다(config):
         gemini.generate("질문", TASK)
 
 
-def test_새_모델은_용도를_본문에_적는다(config):
+def test_문서와_질의의_용도를_본문에_적는다(config, tmp_path):
     gemini, models = service(config)
-    embedder = CodeEmbedder(gemini, config)
+    vectors = VectorStore(tmp_path / "vectors.db", limit=10)
+    embedder = CodeEmbedder(gemini, config, vectors)
 
-    embedder.embed_documents([CodeChunk("a.py", 1, 1, "x = 1")], TASK)
+    embedder.embed_chunks([CodeChunk("a.py", 1, 1, "x = 1")], TASK)
     vector = embedder.embed_query("x는 무엇인가", TASK)
+    vectors.close()
 
     texts = [contents[0].parts[0].text for _, contents, _ in models.calls]
     assert texts == [
         "title: a.py | text: x = 1",
         "task: code retrieval | query: x는 무엇인가",
     ]
-    assert all(options.task_type is None for _, _, options in models.calls)
-    assert np.allclose(vector, [[0.6, 0.8]])
-
-
-def test_예전_모델은_용도를_설정값으로_넘긴다(config):
-    config = replace(config, embedding_model="gemini-embedding-001")
-    gemini, models = service(config)
-    embedder = CodeEmbedder(gemini, config)
-
-    embedder.embed_documents([CodeChunk("a.py", 1, 1, "x = 1")], TASK)
-    embedder.embed_query("x", TASK)
-
-    assert [options.task_type for _, _, options in models.calls] == [
-        "RETRIEVAL_DOCUMENT",
-        "CODE_RETRIEVAL_QUERY",
-    ]
-
-
-def test_여러_묶음의_순서를_지킨다(config):
-    class Ordered:
-        def embed(self, texts, task, task_type=None, *, attempts=0):
-            return [[float(text.rsplit(" ", 1)[1]) + 1, 1.0] for text in texts]
-
-    embedder = CodeEmbedder(Ordered(), replace(config, embedding_batch_size=2))
-    vectors = embedder.embed_documents(
-        [CodeChunk("f", 1, 1, str(number)) for number in range(7)], TASK
-    )
-
-    ratios = vectors[:, 0] / vectors[:, 1]
-    assert np.allclose(ratios, np.arange(7) + 1)
+    assert np.allclose(vector, [0.6, 0.8])
 
 
 def test_동시에_처음_호출해도_클라이언트는_하나다(config, monkeypatch):
@@ -208,9 +166,9 @@ def test_도구를_쓰는_대화는_모델이_보낸_내용을_그대로_돌려�
     tool = Tool("read", "읽는다", {"type": "object", "properties": {}})
     conversation = gemini.start_conversation("질문", [tool], TASK)
 
-    calls = conversation.request_calls()
+    calls = conversation.request_calls(["read", "submit"])
     conversation.add_results([(call, f"결과 {call.id}") for call in calls])
-    conversation.request_calls(only="read")
+    conversation.request_calls(["read"])
 
     assert calls == [ToolCall("read", {"a": 1}, "1"), ToolCall("read", {}, "2")]
     _, contents, options = models.calls[1]
@@ -227,7 +185,7 @@ def test_도구를_쓰는_대화는_모델이_보낸_내용을_그대로_돌려�
 def test_도구를_부르지_않은_응답은_빈_목록으로_알린다(config):
     for content in (None, types.Content(role="model", parts=[types.Part(text="답")])):
         gemini, _ = service(config, content=content)
-        assert gemini.start_conversation("질문", [], TASK).request_calls() == []
+        assert gemini.start_conversation("질문", [], TASK).request_calls(["a"]) == []
 
 
 def test_작업과_토큰을_기록하고_실패한_호출도_남긴다(config):

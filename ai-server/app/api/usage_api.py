@@ -3,7 +3,7 @@
 from flask import request
 from flask_restx import Namespace, Resource
 
-from app.api.request import services
+from app.api.request_reader import services
 from app.core.exceptions import ValidationError
 
 MAX_DAYS = 365

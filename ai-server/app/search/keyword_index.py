@@ -6,10 +6,13 @@ from collections import Counter, defaultdict
 
 import numpy as np
 
-from app.search.code_chunk import CodeChunk
+from app.source.code_chunk import CodeChunk
 
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|\d+")
 _SUBWORD = re.compile(r"[A-Z]+(?=[A-Z][a-z])|[A-Z]?[a-z]+|[A-Z]+|\d+")
+
+# 제목처럼 핵심만 적은 글의 낱말에 주는 가중치
+_EMPHASIS = 3
 
 
 def tokenize(text: str) -> list[str]:
@@ -36,7 +39,8 @@ class KeywordIndex:
             for token, count in counts.items():
                 postings[token].append((index, count))
 
-        normalizer = k1 * (1 - b + b * lengths / max(float(lengths.mean()), 1.0))
+        average = float(lengths.mean()) if chunks else 1.0
+        normalizer = k1 * (1 - b + b * lengths / max(average, 1.0))
         self._size = len(chunks)
         self._weights = {}
         for token, entries in postings.items():
@@ -45,11 +49,13 @@ class KeywordIndex:
             weights = idf * counts * (k1 + 1) / (counts + normalizer[ids])
             self._weights[token] = (ids, weights.astype(np.float32))
 
-    def search(self, query: str, limit: int) -> list[int]:
+    def search(self, query: str, limit: int, *, emphasis: str = "") -> list[int]:
+        """query의 낱말로 찾고 emphasis에도 든 낱말은 더 무겁게 센다."""
+        emphasized = set(tokenize(emphasis))
         scores = np.zeros(self._size, dtype=np.float32)
-        for token in set(tokenize(query)):
+        for token in emphasized.union(tokenize(query)):
             if token in self._weights:
                 ids, weights = self._weights[token]
-                scores[ids] += weights
+                scores[ids] += weights * (_EMPHASIS if token in emphasized else 1)
         order = np.argsort(-scores, kind="stable")[:limit]
         return [int(index) for index in order if scores[index] > 0]

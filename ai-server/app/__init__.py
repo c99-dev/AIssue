@@ -30,5 +30,4 @@ def create_app(config: Config | None = None, services: Services | None = None) -
     def healthz():
         return {"status": "ok", "ai_configured": services.gemini.is_configured}
 
-    services.indexing.resume()
     return app

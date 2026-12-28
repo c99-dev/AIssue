@@ -27,7 +27,7 @@ class GitClient:
     )  # fmt: skip
 
     def __init__(self, config: Config):
-        self._timeout = config.clone_timeout_seconds
+        self._timeout = config.git_timeout_seconds
 
     def latest_commit(self, repository: RepositoryRef) -> str:
         output = self._run("ls-remote", "--", repository.url, "HEAD")
@@ -35,20 +35,24 @@ class GitClient:
             raise CloneError("저장소에 커밋이 없습니다.")
         return output.split()[0]
 
-    def clone(self, repository: RepositoryRef, destination: Path) -> str:
-        """최신 커밋만 복제하고 커밋 해시를 돌려준다."""
+    def checkout(
+        self, repository: RepositoryRef, commit: str, destination: Path
+    ) -> None:
+        """이력 없이 커밋 하나의 파일만 내려받는다."""
+        target = ("-C", str(destination))
+        self._run("init", "--quiet", "--", str(destination))
         self._run(
-            "clone",
+            *target,
+            "fetch",
             "--quiet",
             "--depth=1",
-            "--single-branch",
             "--no-tags",
             "--no-recurse-submodules",
             "--",
             repository.url,
-            str(destination),
+            commit,
         )
-        return self._run("-C", str(destination), "rev-parse", "HEAD")
+        self._run(*target, "checkout", "--quiet", "--detach", "FETCH_HEAD")
 
     def _run(self, *arguments: str) -> str:
         environment = {

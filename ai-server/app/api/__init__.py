@@ -4,10 +4,8 @@ from flask import Blueprint, Flask, request
 from flask_restx import Api
 from werkzeug.exceptions import HTTPException
 
-from app.api.chat_api import chat_ns
 from app.api.issue_api import issue_ns
-from app.api.repository_api import repository_ns
-from app.api.translation_api import translation_ns
+from app.api.policy_api import policy_ns
 from app.api.usage_api import usage_ns
 from app.core.config import Config
 from app.core.exceptions import AppError
@@ -20,14 +18,13 @@ def register_api(app: Flask, config: Config) -> None:
     blueprint = Blueprint("api", __name__)
     api = Api(
         blueprint,
-        version="3.0",
+        version="4.0",
         title="AIssue 분석 API",
-        description="GitHub 저장소 인덱싱, 코드 검색, 이슈 분석, 질의응답",
+        description="GitHub 이슈 분석, 질의응답, 기여 정책 확인",
         doc="/docs/" if config.enable_api_docs else False,
     )
-    for namespace in (repository_ns, issue_ns, chat_ns):
-        api.add_namespace(namespace, path="/repositories/<string:owner>/<string:name>")
-    api.add_namespace(translation_ns, path="/translations")
+    api.add_namespace(issue_ns, path="/repositories/<string:owner>/<string:name>")
+    api.add_namespace(policy_ns, path="/contribution-policy")
     api.add_namespace(usage_ns, path="/usage")
 
     # 예외를 응답으로 바꾸는 곳을 한 군데로 모아 API마다 반복하지 않는다.

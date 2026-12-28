@@ -4,63 +4,13 @@
 """
 
 import re
-from collections.abc import Callable
 from dataclasses import dataclass
-from functools import cache
 from itertools import accumulate
-from pathlib import Path
 
-import tree_sitter_c
-import tree_sitter_c_sharp
-import tree_sitter_cpp
-import tree_sitter_go
-import tree_sitter_java
-import tree_sitter_javascript
-import tree_sitter_kotlin
-import tree_sitter_php
-import tree_sitter_python
-import tree_sitter_ruby
-import tree_sitter_rust
-import tree_sitter_typescript
-from tree_sitter import Language, Node, Parser
+from tree_sitter import Node, Tree
 
-from app.search.code_chunk import CodeChunk
-
-# 확장자별 문법. None은 문법 없이 들여쓰기를 보고 나눈다.
-GRAMMARS: dict[str, Callable[[], object] | None] = {
-    ".py": tree_sitter_python.language,
-    ".js": tree_sitter_javascript.language,
-    ".jsx": tree_sitter_javascript.language,
-    ".mjs": tree_sitter_javascript.language,
-    ".cjs": tree_sitter_javascript.language,
-    ".ts": tree_sitter_typescript.language_typescript,
-    ".tsx": tree_sitter_typescript.language_tsx,
-    ".java": tree_sitter_java.language,
-    ".kt": tree_sitter_kotlin.language,
-    ".kts": tree_sitter_kotlin.language,
-    ".c": tree_sitter_c.language,
-    # C와 C++이 함께 쓰는 확장자다. C++ 문법은 C 헤더도 대부분 읽는다.
-    ".h": tree_sitter_cpp.language,
-    ".cc": tree_sitter_cpp.language,
-    ".cpp": tree_sitter_cpp.language,
-    ".cxx": tree_sitter_cpp.language,
-    ".hpp": tree_sitter_cpp.language,
-    ".cs": tree_sitter_c_sharp.language,
-    ".go": tree_sitter_go.language,
-    ".rb": tree_sitter_ruby.language,
-    ".php": tree_sitter_php.language_php,
-    ".rs": tree_sitter_rust.language,
-    ".swift": None,
-    ".scala": None,
-    ".sol": None,
-    ".vue": None,
-    ".svelte": None,
-    ".html": None,
-    ".css": None,
-    ".scss": None,
-    ".sql": None,
-    ".sh": None,
-}
+from app.source.code_chunk import CodeChunk, chunk_content
+from app.source.syntax import parse
 
 # 이름이 있는 정의로 볼 구문
 _DEFINITION = re.compile(
@@ -99,48 +49,55 @@ class CodeSplitter:
         self._max_chars = max_chars
 
     def split(self, path: str, text: str) -> list[CodeChunk]:
-        # 한 줄이 상한보다 길면 사람이 쓴 코드가 아니라서 앞부분만 둔다.
-        lines = [
-            line[: self._max_chars] for line in text.removesuffix("\n").split("\n")
+        lines = text.removesuffix("\n").split("\n")
+        source = text.encode("utf-8")
+        tree = parse(path, source)
+        outline = _read_tree(tree, source, lines) if tree else _outline(lines)
+        offsets = [
+            0,
+            *accumulate(min(len(line), self._max_chars) + 1 for line in lines),
         ]
-        grammar = GRAMMARS.get(Path(path).suffix.lower())
-        outline = _parse(grammar, text, lines) if grammar else _outline(lines)
-        offsets = [0, *accumulate(len(line) + 1 for line in lines)]
 
         chunks = []
-        ranges = self._ranges(offsets, outline.costs, 0, len(lines))
+        ranges = self._ranges(offsets, outline.costs)
         for start, end in _join_short(ranges, offsets):
-            content = "\n".join(lines[start:end])
+            content = chunk_content(lines, start + 1, end, self._max_chars)
             if content.strip():
                 scope = _scope(outline.definitions, start)
                 chunks.append(CodeChunk(path, start + 1, end, content, scope))
         return chunks
 
-    def _ranges(
-        self, offsets: list[int], costs: list[int], start: int, end: int
-    ) -> list[tuple[int, int]]:
-        """가장 바깥 경계에서 먼저 나누고, 상한보다 큰 부분만 안쪽 경계에서 다시 나눈다."""
+    def _ranges(self, offsets: list[int], costs: list[int]) -> list[tuple[int, int]]:
+        """가장 바깥 경계에서 먼저 나누고, 상한보다 큰 부분만 안쪽 경계에서 다시 나눈다.
+
+        수천 겹으로 감싼 파일도 있어 재귀로 나누지 않는다.
+        """
 
         def fits(first: int, last: int) -> bool:
             return offsets[last] - offsets[first] <= self._max_chars
 
-        if fits(start, end) or end - start == 1:
-            return [(start, end)]
-        lowest = min(costs[start + 1 : end])
-        cuts = [line for line in range(start + 1, end) if costs[line] == lowest]
-
         ranges: list[tuple[int, int]] = []
         can_extend = False
-        for first, last in zip([start, *cuts], [*cuts, end], strict=True):
-            if not fits(first, last):
-                ranges += self._ranges(offsets, costs, first, last)
+        # None은 안쪽을 다 나눴다는 표시다. 바깥의 다음 부분을 안쪽 조각에 합치지 않는다.
+        pending: list[tuple[int, int] | None] = [(0, len(costs))]
+        while pending:
+            part = pending.pop()
+            if part is None:
                 can_extend = False
-            elif can_extend and fits(ranges[-1][0], last):
+                continue
+            first, last = part
+            if fits(first, last) and can_extend and fits(ranges[-1][0], last):
                 # 짧은 이웃은 합쳐 import나 한 줄 함수만 든 조각을 줄인다.
                 ranges[-1] = (ranges[-1][0], last)
+            elif fits(first, last) or last - first == 1:
+                ranges.append(part)
+                can_extend = fits(first, last)
             else:
-                ranges.append((first, last))
-                can_extend = True
+                lowest = min(costs[first + 1 : last])
+                cuts = [n for n in range(first + 1, last) if costs[n] == lowest]
+                parts = zip([first, *cuts], [*cuts, last], strict=True)
+                pending += [None, *reversed(list(parts))]
+                can_extend = False
         return ranges
 
 
@@ -161,14 +118,7 @@ def _join_short(
     return joined
 
 
-@cache
-def _language(grammar: Callable[[], object]) -> Language:
-    return Language(grammar())
-
-
-def _parse(grammar: Callable[[], object], text: str, lines: list[str]) -> _Outline:
-    source = text.encode("utf-8")
-    tree = Parser(_language(grammar)).parse(source)
+def _read_tree(tree: Tree, source: bytes, lines: list[str]) -> _Outline:
     # 여러 줄에 걸친 구문의 시작과 끝만 적고 마지막에 더해 줄마다의 깊이를 구한다.
     changes = [0] * (len(lines) + 1)
     leading: set[int] = set()

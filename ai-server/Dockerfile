@@ -12,5 +12,5 @@ RUN useradd --create-home app && install -d -o app /data
 USER app
 ENV DATA_DIR=/data PYTHONUNBUFFERED=1
 EXPOSE 3002
-# 작업 큐와 인덱스 캐시가 프로세스 안에 있으므로 worker는 하나만 쓴다.
-CMD ["gunicorn", "--bind=0.0.0.0:3002", "--workers=1", "--threads=8", "--timeout=180", "run:app"]
+# 내려받은 코드를 메모리에 두고 함께 쓰므로 worker는 하나만 쓴다.
+CMD ["gunicorn", "--bind=0.0.0.0:3002", "--workers=1", "--threads=8", "--timeout=180", "--graceful-timeout=170", "run:app"]

@@ -1,78 +1,49 @@
-"""문서와 질의를 검색용 단위 벡터로 바꾼다"""
+"""코드와 질의를 검색용 단위 벡터로 바꾼다"""
 
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
+import hashlib
 
 import numpy as np
 
 from app.clients.gemini_client import GeminiClient
 from app.core.config import Config
-from app.search.code_chunk import CodeChunk
+from app.search.vector_store import VectorStore
+from app.source.code_chunk import CodeChunk
 from app.usage.ai_task import AiTask
 
-# task_type 설정을 받는 예전 모델. gemini-embedding-2부터는 본문에 용도를 적는다.
-_TASK_TYPE_MODELS = ("gemini-embedding-001",)
+# API가 한 번에 받는 글의 수
+_BATCH_SIZE = 100
 
 
 class CodeEmbedder:
-    def __init__(self, gemini: GeminiClient, config: Config):
+    def __init__(self, gemini: GeminiClient, config: Config, store: VectorStore):
         self._gemini = gemini
-        self._batch_size = config.embedding_batch_size
-        self._workers = config.embedding_workers
-        self._attempts = config.embedding_max_attempts
-        self._uses_task_type = config.embedding_model in _TASK_TYPE_MODELS
+        self._store = store
+        self._space = f"{config.embedding_model}/{config.embedding_dimension}"
 
-    def embed_documents(
-        self,
-        chunks: list[CodeChunk],
-        task: AiTask,
-        on_progress: Callable[[int, int], None] | None = None,
-    ) -> np.ndarray:
-        """코드 조각을 임베딩한다. 하나라도 실패하면 예외를 던진다.
-
-        실패한 조각을 빼고 저장하면 검색되지 않는 파일이 있다는 사실을 알 수 없다.
-        """
-        if self._uses_task_type:
-            texts = [f"{chunk.title}\n{chunk.content}" for chunk in chunks]
-            task_type = "RETRIEVAL_DOCUMENT"
-        else:
-            texts = [
-                f"title: {chunk.title} | text: {chunk.content}" for chunk in chunks
-            ]
-            task_type = None
-
-        starts = range(0, len(texts), self._batch_size)
-        results: dict[int, list[list[float]]] = {}
-        with ThreadPoolExecutor(max_workers=self._workers) as executor:
-            futures = {
-                executor.submit(
-                    self._gemini.embed,
-                    texts[start : start + self._batch_size],
-                    task,
-                    task_type,
-                    attempts=self._attempts,
-                ): start
-                for start in starts
-            }
-            try:
-                for future in as_completed(futures):
-                    results[futures[future]] = future.result()
-                    if on_progress:
-                        on_progress(len(results), len(futures))
-            except Exception:
-                executor.shutdown(wait=False, cancel_futures=True)
-                raise
-
-        return normalize([vector for start in starts for vector in results[start]])
+    def embed_chunks(self, chunks: list[CodeChunk], task: AiTask) -> np.ndarray:
+        """처음 보는 조각만 임베딩한다. 하나라도 실패하면 예외를 던진다."""
+        texts = [f"title: {chunk.title} | text: {chunk.content}" for chunk in chunks]
+        keys = [self._key(text) for text in texts]
+        text_of = dict(zip(keys, texts, strict=True))
+        known = self._store.get(list(text_of))
+        missing = [key for key in text_of if key not in known]
+        for start in range(0, len(missing), _BATCH_SIZE):
+            batch = missing[start : start + _BATCH_SIZE]
+            vectors = normalize(
+                self._gemini.embed([text_of[key] for key in batch], task)
+            )
+            created = dict(zip(batch, vectors, strict=True))
+            self._store.put(created)
+            known |= created
+        return np.stack([known[key] for key in keys])
 
     def embed_query(self, query: str, task: AiTask) -> np.ndarray:
-        if self._uses_task_type:
-            vectors = self._gemini.embed([query], task, "CODE_RETRIEVAL_QUERY")
-        else:
-            vectors = self._gemini.embed(
-                [f"task: code retrieval | query: {query}"], task
-            )
-        return normalize(vectors)
+        text = f"task: code retrieval | query: {query}"
+        return normalize(self._gemini.embed([text], task))[0]
+
+    def _key(self, text: str) -> str:
+        # 모델이나 차원을 바꾸면 예전 벡터와 섞이지 않게 키에 넣는다.
+        return hashlib.sha256(f"{self._space}\0{text}".encode()).hexdigest()
 
 
 def normalize(vectors) -> np.ndarray:

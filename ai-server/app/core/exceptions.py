@@ -24,11 +24,6 @@ class ValidationError(AppError):
     status_code = 400
 
 
-class RepositoryNotFoundError(AppError):
-    error_code = "REPOSITORY_NOT_FOUND"
-    status_code = 404
-
-
 class RepositoryTooLargeError(AppError):
     error_code = "REPOSITORY_SIZE_EXCEEDED"
     status_code = 413
@@ -39,19 +34,9 @@ class NoSourceFilesError(AppError):
     status_code = 422
 
 
-class GitHubError(AppError):
-    error_code = "GITHUB_ERROR"
-    status_code = 502
-
-
 class CloneError(AppError):
     error_code = "REPOSITORY_CLONE_FAILED"
     status_code = 502
-
-
-class IndexNotFoundError(AppError):
-    error_code = "INDEX_NOT_FOUND"
-    status_code = 404
 
 
 class EmbeddingError(AppError):

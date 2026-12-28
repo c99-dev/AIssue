@@ -31,18 +31,18 @@ def test_여러_번_부른_호출을_작업별로_묶는다(usage):
     analysis = AiTask(Feature.ISSUE_ANALYSIS, RepositoryRef("pallets", "click"))
     record(usage, analysis)
     record(usage, analysis, is_success=False)
-    record(usage, AiTask(Feature.TRANSLATION))
+    record(usage, AiTask(Feature.POLICY))
 
     summary = usage.summarize(30)
 
     assert (summary["total"]["tasks"], summary["total"]["calls"]) == (2, 3)
     assert [item["feature"] for item in summary["by_feature"]] == [
         "issue_analysis",
-        "translation",
+        "policy",
     ]
     assert len(summary["by_day"]) == 1
     latest, first = summary["recent_tasks"]
-    assert (latest["feature"], latest["repository"]) == ("translation", None)
+    assert (latest["feature"], latest["repository"]) == ("policy", None)
     assert first["repository"] == "pallets/click"
     assert (first["calls"], first["failed_calls"]) == (2, 1)
     assert first["duration_ms"] == 3000

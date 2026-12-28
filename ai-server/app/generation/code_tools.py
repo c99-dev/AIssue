@@ -1,6 +1,6 @@
 """AI가 저장소를 살펴볼 때 쓰는 도구
 
-인덱스에 든 코드만 읽는다. 이슈에 숨긴 지시로 모델이 엉뚱한 경로를 요청해도 서버의
+스냅샷에 든 파일만 읽는다. 이슈에 숨긴 지시로 모델이 엉뚱한 경로를 요청해도 서버의
 다른 파일에는 닿지 않는다.
 """
 
@@ -10,32 +10,38 @@ from pathlib import PurePosixPath
 
 from app.clients.gemini_conversation import Tool, ToolCall
 from app.generation import prompts
-from app.search.code_chunk import CodeChunk, is_supporting
-from app.search.code_index import CodeIndex, SearchHit
-from app.search.search_service import SearchService
+from app.search.code_search import CodeSearch
+from app.source.code_chunk import CodeChunk, is_supporting
+from app.source.code_snapshot import CodeSnapshot
 from app.usage.ai_task import AiTask
 
 SEARCH_RESULTS = 5
+TEST_RESULTS = 3
 MAX_READ_LINES = 200
 MAX_LISTED_PATHS = 150
 
 SEARCH_CODE = Tool(
     "search_code",
-    "저장소에서 관련 코드를 찾는다. 의미와 낱말을 함께 비교한다.",
+    "저장소에서 관련 코드를 찾는다. 낱말과 의미를 함께 비교한다.",
     {
         "type": "object",
         "properties": {
             "query": {
                 "type": "string",
                 "description": "찾을 동작을 설명하는 영어 문장. 함수명이나 오류명을 알면 그대로 넣는다.",
-            }
+            },
+            "target": {
+                "type": "string",
+                "enum": ["code", "tests"],
+                "description": "tests면 테스트와 예제에서 찾는다. 기본은 code다.",
+            },
         },
         "required": ["query"],
     },
 )
 READ_FILE = Tool(
     "read_file",
-    f"파일의 코드를 줄 번호와 함께 읽는다. 한 번에 {MAX_READ_LINES}줄까지 읽는다.",
+    f"코드나 문서를 줄 번호와 함께 읽는다. 한 번에 {MAX_READ_LINES}줄까지 읽는다.",
     {
         "type": "object",
         "properties": {
@@ -53,9 +59,9 @@ class CodeTools:
 
     declarations = [SEARCH_CODE, READ_FILE]
 
-    def __init__(self, search: SearchService, index: CodeIndex, task: AiTask):
+    def __init__(self, search: CodeSearch, snapshot: CodeSnapshot, task: AiTask):
         self._search = search
-        self._index = index
+        self._snapshot = snapshot
         self._task = task
         self._shown: set[CodeChunk] = set()
         self.steps: list[dict[str, str]] = []
@@ -63,7 +69,8 @@ class CodeTools:
     def run(self, call: ToolCall) -> str:
         """도구를 실행한다. 잘못된 요청은 모델이 고쳐 부를 수 있게 글로 알려 준다."""
         if call.name == SEARCH_CODE.name:
-            return self._search_code(str(call.arguments.get("query") or "").strip())
+            query = str(call.arguments.get("query") or "").strip()
+            return self._search_code(query, call.arguments.get("target") == "tests")
         if call.name == READ_FILE.name:
             try:
                 start = int(call.arguments.get("start_line") or 1)
@@ -73,11 +80,10 @@ class CodeTools:
             return self._read_file(str(call.arguments.get("path") or ""), start, end)
         return f"{call.name}은(는) 없는 도구입니다."
 
-    def show(self, hits: list[SearchHit]) -> str:
-        """검색 결과를 모델에 보일 글로 바꾼다. 이미 보여 준 코드는 위치만 적는다."""
+    def show(self, chunks: list[CodeChunk]) -> str:
+        """찾은 코드를 모델에 보일 글로 바꾼다. 이미 보여 준 코드는 위치만 적는다."""
         blocks = []
-        for hit in hits:
-            chunk = hit.chunk
+        for chunk in chunks:
             if chunk in self._shown:
                 blocks.append(
                     f"{chunk.path}:{chunk.start_line}-{chunk.end_line} (앞에서 보여 준 코드)"
@@ -92,28 +98,32 @@ class CodeTools:
         return "\n".join(blocks) or "찾은 코드가 없습니다."
 
     def overview(self) -> str:
-        """테스트와 예제를 뺀 파일 목록. 많으면 폴더별 개수만 적는다."""
-        paths = [path for path in self._index.paths if not is_supporting(path)]
-        if len(paths) <= MAX_LISTED_PATHS:
-            return "\n".join(paths)
-        folders = Counter(str(PurePosixPath(path).parent) for path in paths)
-        return "\n".join(
-            f"{folder}/ (파일 {count}개)"
-            for folder, count in folders.most_common(MAX_LISTED_PATHS)
-        )
+        """문서와, 테스트와 예제를 뺀 코드의 목록. 많으면 폴더별 개수만 적는다."""
+        code = [path for path in self._snapshot.code if not is_supporting(path)]
+        if len(code) > MAX_LISTED_PATHS:
+            folders = Counter(str(PurePosixPath(path).parent) for path in code)
+            code = [
+                f"{folder}/ (파일 {count}개)"
+                for folder, count in folders.most_common(MAX_LISTED_PATHS)
+            ]
+        return "\n".join([*self._snapshot.documents, *code])
 
-    def _search_code(self, query: str) -> str:
+    def _search_code(self, query: str, in_tests: bool) -> str:
         if not query:
             return "query에 찾을 내용을 적어야 합니다."
         self.steps.append({"type": "search", "target": query})
-        return self.show(
-            self._search.search(self._index, query, self._task, top_k=SEARCH_RESULTS)
-        )
+        if in_tests:
+            found = self._search.search_tests(self._snapshot, query, top_k=TEST_RESULTS)
+        else:
+            found = self._search.search(
+                self._snapshot, query, self._task, top_k=SEARCH_RESULTS
+            )
+        return self.show(found)
 
     def _read_file(self, path: str, start: int, end: int) -> str:
-        lines = self._index.lines_of(path)
+        lines = self._snapshot.lines_of(path)
         if lines is None:
-            similar = get_close_matches(path, self._index.paths, n=5, cutoff=0.5)
+            similar = get_close_matches(path, self._snapshot.paths, n=5, cutoff=0.5)
             return (
                 f"{path} 파일이 없습니다. 비슷한 경로: {', '.join(similar) or '없음'}"
             )

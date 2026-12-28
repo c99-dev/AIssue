@@ -8,12 +8,9 @@ from app.core.repository import RepositoryRef
 
 
 class Feature(StrEnum):
-    INDEXING = "indexing"
-    README_SUMMARY = "readme_summary"
-    TRANSLATION = "translation"
     ISSUE_ANALYSIS = "issue_analysis"
     CHAT = "chat"
-    CODE_SEARCH = "code_search"
+    POLICY = "policy"
 
 
 @dataclass(frozen=True)

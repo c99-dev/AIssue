@@ -4,23 +4,26 @@ import pytest
 
 from app.core.exceptions import GenerationError
 from app.generation.chat_service import MAX_TURNS
+from tests.conftest import read_events
 
 URL = "/repositories/pallets/flask/chat"
 LOGIN = "src/auth/login.py"
 READ_LOGIN = ("read_file", {"path": LOGIN, "start_line": 1, "end_line": 2})
+FILE_URL = f"https://github.com/pallets/flask/blob/{'a' * 40}"
 
 
 @pytest.fixture
 def ask(client, gemini):
-    client.post("/repositories/pallets/flask/index", json={})
-
-    def run(turns, question="verify_password는 무엇을 하나요?", history=()):
+    def run(turns, *, history=(), allow_changes=True):
         gemini.turns = list(turns)
-        messages = [*history, {"role": "user", "content": question}]
-        response = client.post(URL, json={"messages": messages})
-        assert response.status_code == 200
-        assert response.mimetype == "application/x-ndjson"
-        return [json.loads(line) for line in response.text.splitlines()]
+        body = {
+            "commit_sha": "a" * 40,
+            "issue": {"title": "로그인 실패", "body": "이슈 본문"},
+            "analysis": {"cause": "앞서 찾은 원인"},
+            "allow_changes": allow_changes,
+            "messages": [*history, {"role": "user", "content": "왜 실패하나요?"}],
+        }
+        return read_events(client.post(URL, json=body))
 
     return run
 
@@ -37,19 +40,26 @@ def test_답변을_쓰는_대로_보내고_마지막에_전체와_근거를_보�
                 "path": LOGIN,
                 "start_line": 1,
                 "end_line": 2,
-                "github_url": f"https://github.com/pallets/flask/blob/{'a' * 40}/{LOGIN}#L1-L2",
+                "github_url": f"{FILE_URL}/{LOGIN}#L1-L2",
             }
         ],
     }
 
 
-def test_문서와_코드와_이전_대화를_함께_보낸다(ask, gemini):
+def test_이슈와_분석_결과와_이전_대화를_함께_보낸다(ask, gemini):
     ask([["답변"]], history=[{"role": "assistant", "content": "이전 답변"}])
 
     prompt = gemini.prompts[0]
-    assert "로그인 예제입니다." in prompt
-    assert "1\tdef verify_password" in prompt
-    assert "이전 답변" in prompt
+    for text in ("이슈 본문", "앞서 찾은 원인", "이전 답변", "README.md", LOGIN):
+        assert text in prompt
+
+
+def test_AI_코드를_받지_않는_프로젝트에서는_코드를_써_주지_않는다(ask, gemini):
+    ask([["답변"]], allow_changes=False)
+    ask([["답변"]], allow_changes=True)
+
+    has_rule = ["AI가 만든 코드를 받지 않습니다" in prompt for prompt in gemini.prompts]
+    assert has_rule == [True, False]
 
 
 def test_부족하면_코드를_더_읽고_무엇을_읽었는지_알린다(ask, gemini):
@@ -77,7 +87,7 @@ def test_마지막에는_도구_없이_답하게_한다(ask, gemini):
 def test_저장소에_실제로_있는_위치만_근거로_쓴다(ask):
     answer = (
         f"{LOGIN}:2, {LOGIN}, src/none.py:1, {LOGIN}:99, src/billing.py:1-50 그리고 "
-        "README.md:3을 보세요. src/auth/ 폴더와 1.2 버전은 파일이 아닙니다."
+        "README.md를 보세요. src/auth/ 폴더와 1.2 버전은 파일이 아닙니다."
     )
 
     sources = ask([[answer]])[-1]["sources"]
@@ -110,3 +120,17 @@ def test_예상하지_못한_오류의_내용은_보내지_않는다(ask):
         "error_code": "INTERNAL_ERROR",
         "message": "서버 내부 오류가 발생했습니다.",
     }
+
+
+def test_이벤트는_한_줄에_하나씩_보낸다(client, gemini):
+    gemini.turns = [["첫 줄\n둘째 줄"]]
+    body = {
+        "commit_sha": "a" * 40,
+        "issue": {"title": "제목"},
+        "analysis": {},
+        "allow_changes": True,
+        "messages": [{"role": "user", "content": "질문"}],
+    }
+
+    first, _ = client.post(URL, json=body).text.splitlines()
+    assert json.loads(first)["text"] == "첫 줄\n둘째 줄"

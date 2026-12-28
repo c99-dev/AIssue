@@ -25,8 +25,6 @@ def _env_bool(name: str, default: bool = False) -> bool:
 class Config:
     # 서버 사이 인증. Express와 같은 값을 써야 한다.
     internal_api_token: str = field(default="", repr=False)
-    # 분석이 끝나면 결과를 알릴 Express 주소. 요청 본문으로는 받지 않는다.
-    callback_url: str = "http://localhost:3001/internal/analysis-complete"
 
     gemini_api_key: str = field(default="", repr=False)
     llm_model: str = "gemini-3.5-flash-lite"
@@ -36,30 +34,22 @@ class Config:
     embedding_dimension: int = 768
     gemini_timeout_seconds: int = 60
     gemini_max_attempts: int = 4
-    # Gemini의 호출 한도는 1분 단위라 인덱싱은 1분 넘게 기다렸다가 이어서 한다.
-    embedding_max_attempts: int = 7
-
-    github_token: str = field(default="", repr=False)
 
     data_dir: Path = BASE_DIR / "data"
 
-    # 인덱싱 범위와 비용 상한
-    chunk_size: int = 2000
-    embedding_batch_size: int = 50
-    embedding_workers: int = 2
-    max_source_mb: int = 10
-    # 이력까지 합한 크기다. 최신 커밋만 내려받아 실제로 받는 양은 훨씬 적다.
-    max_clone_mb: int = 2000
+    # 분석할 수 있는 코드의 크기. 저장소를 준비하는 시간과 메모리를 막는다.
+    max_source_mb: int = 30
     max_file_kb: int = 300
-    max_chunks: int = 6000
-    clone_timeout_seconds: int = 120
-    indexing_workers: int = 1
-    max_job_attempts: int = 3
+    git_timeout_seconds: int = 120
+    chunk_size: int = 2000
+    # 메모리와 파일에 남겨 둘 커밋의 수
+    snapshot_memory_limit: int = 4
+    snapshot_file_limit: int = 50
 
-    search_top_k: int = 10
-    # hybrid: 벡터 + 키워드 검색, vector: 벡터 검색만
-    search_mode: str = "hybrid"
-    loaded_index_limit: int = 8
+    # 낱말로 추린 뒤 임베딩할 조각의 수. 검색 비용을 정한다.
+    search_candidates: int = 50
+    # 저장해 둘 임베딩의 수. 하나에 약 3KB다.
+    vector_limit: int = 50_000
 
     enable_api_docs: bool = False
     log_level: str = "INFO"
@@ -68,7 +58,6 @@ class Config:
     def from_env(cls) -> "Config":
         return cls(
             internal_api_token=_env("INTERNAL_API_TOKEN"),
-            callback_url=_env("ANALYSIS_CALLBACK_URL", cls.callback_url),
             gemini_api_key=_env("GEMINI_API_KEY"),
             llm_model=_env("GEMINI_LLM_MODEL", cls.llm_model),
             thinking_level=_env("GEMINI_THINKING_LEVEL", cls.thinking_level),
@@ -76,11 +65,9 @@ class Config:
             embedding_dimension=_env_int(
                 "GEMINI_EMBEDDING_DIMENSION", cls.embedding_dimension
             ),
-            github_token=_env("GITHUB_TOKEN"),
             data_dir=Path(_env("DATA_DIR") or cls.data_dir),
             max_source_mb=_env_int("MAX_SOURCE_MB", cls.max_source_mb),
-            max_chunks=_env_int("MAX_CHUNKS", cls.max_chunks),
-            search_mode=_env("SEARCH_MODE", cls.search_mode),
+            search_candidates=_env_int("SEARCH_CANDIDATES", cls.search_candidates),
             enable_api_docs=_env_bool("ENABLE_API_DOCS"),
             log_level=_env("LOG_LEVEL", cls.log_level).upper(),
         )

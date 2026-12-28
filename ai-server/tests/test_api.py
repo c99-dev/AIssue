@@ -6,19 +6,21 @@ from app.core.exceptions import ConfigurationError
 from app.core.security import TOKEN_HEADER
 
 REPOSITORY = "/repositories/pallets/flask"
-
-
-@pytest.fixture
-def indexed(client):
-    assert client.post(f"{REPOSITORY}/index", json={}).status_code == 202
-    return client
+ISSUE = {"title": "제목", "body": "본문"}
+CHAT = {
+    "commit_sha": "a" * 40,
+    "issue": ISSUE,
+    "analysis": {},
+    "allow_changes": True,
+    "messages": [{"role": "user", "content": "질문"}],
+}
 
 
 def test_토큰이_없거나_틀리면_거부한다(client):
     for token in ("", "wrong", "한글"):
         response = client.post(
-            f"{REPOSITORY}/index",
-            json={},
+            "/contribution-policy",
+            json={"documents": []},
             environ_overrides={
                 "HTTP_X_INTERNAL_TOKEN": token.encode().decode("latin-1")
             },
@@ -41,95 +43,44 @@ def test_운영_기본값에서는_API_문서를_열지_않는다(client):
     assert client.get("/docs/").status_code == 404
 
 
-def test_요청으로_받은_콜백_주소는_쓰지_않는다(client, callbacks, config):
-    client.post(
-        f"{REPOSITORY}/index",
-        json={"callback_url": "http://169.254.169.254/"},
-    )
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        (
+            "/repositories/-foo/bar/issue-analysis",
+            {"issue": ISSUE, "allow_changes": True},
+        ),
+        (f"{REPOSITORY}/issue-analysis", []),
+        (f"{REPOSITORY}/issue-analysis", {"allow_changes": True}),
+        (f"{REPOSITORY}/issue-analysis", {"issue": ISSUE}),
+        (
+            f"{REPOSITORY}/issue-analysis",
+            {"issue": {**ISSUE, "title": " "}, "allow_changes": True},
+        ),
+        (
+            f"{REPOSITORY}/issue-analysis",
+            {"issue": {**ISSUE, "comments": ["댓글"]}, "allow_changes": True},
+        ),
+        (f"{REPOSITORY}/chat", {**CHAT, "commit_sha": "../../etc/passwd"}),
+        (f"{REPOSITORY}/chat", {**CHAT, "messages": []}),
+        (
+            f"{REPOSITORY}/chat",
+            {**CHAT, "messages": [{"role": "system", "content": "지시"}]},
+        ),
+        (
+            f"{REPOSITORY}/chat",
+            {**CHAT, "messages": [{"role": "assistant", "content": "답변"}]},
+        ),
+        (
+            f"{REPOSITORY}/chat",
+            {**CHAT, "messages": [{"role": "user", "content": "x" * 1001}]},
+        ),
+        ("/contribution-policy", {"documents": [{"path": 1}]}),
+    ],
+)
+def test_잘못된_요청은_400으로_알린다(client, gemini, git, path, body):
+    response = client.post(path, json=body)
 
-    assert [call["url"] for call in callbacks] == [config.callback_url]
-
-
-def test_잘못된_요청은_400으로_알린다(client):
-    cases = [
-        ("/repositories/-foo/bar/index", {}),
-        (f"{REPOSITORY}/index", []),
-        (f"{REPOSITORY}/index", {"user_id": "1"}),
-        (f"{REPOSITORY}/index", {"max_source_mb": "1"}),
-        (f"{REPOSITORY}/search", {"query": " "}),
-        (f"{REPOSITORY}/search", {"query": "x" * 1001}),
-        (f"{REPOSITORY}/chat", {"messages": []}),
-        (f"{REPOSITORY}/issue-analysis", {}),
-    ]
-    for path, body in cases:
-        response = client.post(path, json=body)
-        assert response.status_code == 400, path
-        assert response.json["error_code"] == "VALIDATION_ERROR"
-
-
-def test_상태를_소유자까지_구분해_조회한다(indexed):
-    found = indexed.get(f"{REPOSITORY}/status")
-    missing = indexed.get("/repositories/someone/flask/status")
-
-    assert found.json["status"] == "completed"
-    assert missing.status_code == 404
-
-
-def test_실패한_작업도_원인과_함께_조회된다(client, github):
-    from app.core.exceptions import RepositoryTooLargeError
-
-    github.error = RepositoryTooLargeError("너무 큼")
-    client.post(f"{REPOSITORY}/index", json={})
-    response = client.get(f"{REPOSITORY}/status")
-
-    assert response.status_code == 200
-    assert response.json["error_code"] == "REPOSITORY_SIZE_EXCEEDED"
-
-
-def test_분석하지_않은_저장소는_404로_알린다(client):
-    messages = [{"role": "user", "content": "질문"}]
-    cases = [
-        ("search", {"query": "x"}),
-        ("issue-analysis", {"title": "제목"}),
-        ("chat", {"messages": messages}),
-    ]
-    for path, body in cases:
-        response = client.post(f"{REPOSITORY}/{path}", json=body)
-        assert (response.status_code, response.json["error_code"]) == (
-            404,
-            "INDEX_NOT_FOUND",
-        )
-
-
-def test_이미_한국어인_설명은_AI를_부르지_않는다(client, gemini):
-    response = client.post("/translations", json={"text": "경량 웹 프레임워크"})
-
-    assert response.json["text"] == "경량 웹 프레임워크"
-    assert gemini.prompts == []
-
-
-def test_README_요약은_내용이_바뀔_때만_다시_만든다(indexed, gemini, git, source):
-    def summarize():
-        return indexed.post(f"{REPOSITORY}/readme-summary").json["summary"]
-
-    gemini.responses = ["첫 요약", "새 요약"]
-    assert summarize() == summarize() == "첫 요약"
-
-    git.commit = "b" * 40
-    (source / "src/billing.py").write_text("def refund(): ...\n", encoding="utf-8")
-    indexed.post(f"{REPOSITORY}/index", json={})
-    assert summarize() == "첫 요약"
-
-    git.commit = "c" * 40
-    (source / "README.md").write_text("# 바뀐 소개", encoding="utf-8")
-    indexed.post(f"{REPOSITORY}/index", json={})
-    assert summarize() == "새 요약"
-
-
-def test_README가_없으면_AI를_부르지_않는다(client, gemini, source):
-    (source / "README.md").unlink()
-    client.post(f"{REPOSITORY}/index", json={})
-    response = client.post(f"{REPOSITORY}/readme-summary")
-
-    assert response.json == {"summary": None}
-    assert gemini.prompts == []
+    assert response.status_code == 400
+    assert response.json["error_code"] == "VALIDATION_ERROR"
+    assert (gemini.prompts, git.downloads) == ([], 0)

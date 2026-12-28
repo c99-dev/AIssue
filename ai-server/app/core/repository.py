@@ -2,7 +2,6 @@
 
 import re
 from dataclasses import dataclass
-from pathlib import Path
 from urllib.parse import quote
 
 from .exceptions import ValidationError
@@ -32,20 +31,6 @@ class RepositoryRef:
                 "GitHub 저장소 형식이 아닙니다. (예: https://github.com/owner/repo)"
             )
 
-    @classmethod
-    def parse(cls, value: object) -> "RepositoryRef":
-        """https://github.com/owner/repo 또는 owner/repo를 해석한다."""
-        if not isinstance(value, str) or not value.strip():
-            raise ValidationError("저장소 주소가 필요합니다.")
-
-        path = value.strip().removeprefix(_URL_PREFIX).removesuffix("/")
-        parts = path.split("/")
-        if len(parts) != 2:
-            raise ValidationError(
-                "GitHub 저장소 형식이 아닙니다. (예: https://github.com/owner/repo)"
-            )
-        return cls(parts[0], parts[1].removesuffix(".git"))
-
     @property
     def full_name(self) -> str:
         return f"{self.owner}/{self.name}"
@@ -58,10 +43,6 @@ class RepositoryRef:
     @property
     def url(self) -> str:
         return f"{_URL_PREFIX}{self.full_name}"
-
-    def path_in(self, root: Path) -> Path:
-        owner, name = self.key.split("/")
-        return root / owner / name
 
     def file_url(self, revision: str, path: str, start: int = 0, end: int = 0) -> str:
         url = f"{self.url}/blob/{quote(revision, safe='')}/{quote(path)}"

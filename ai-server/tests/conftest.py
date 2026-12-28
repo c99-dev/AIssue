@@ -1,3 +1,4 @@
+import json
 import shutil
 import zlib
 from dataclasses import replace
@@ -31,7 +32,7 @@ class FakeGemini:
         self.turns: list[list[tuple[str, dict] | str] | Exception] = []
         self.conversations: list[FakeConversation] = []
 
-    def embed(self, texts, task, task_type=None, *, attempts=0):
+    def embed(self, texts, task):
         if self.embedding_error:
             raise self.embedding_error
         self.embedded.extend(texts)
@@ -50,18 +51,19 @@ class FakeGemini:
 
     def start_conversation(self, prompt, tools, task, *, max_output_tokens=0):
         self.prompts.append(prompt)
-        self.conversations.append(FakeConversation(self.turns))
+        self.conversations.append(FakeConversation(self.turns, tools))
         return self.conversations[-1]
 
 
 class FakeConversation:
-    def __init__(self, turns):
+    def __init__(self, turns, tools):
         self._turns = turns
-        self.allowed: list[str | None] = []
+        self.tools = tools
+        self.allowed: list[list[str] | bool] = []
         self.results: list[str] = []
 
-    def request_calls(self, only=None):
-        self.allowed.append(only)
+    def request_calls(self, allowed):
+        self.allowed.append(allowed)
         return _calls(self._next_turn())
 
     def stream(self, *, can_call):
@@ -89,36 +91,29 @@ def _calls(turn):
     return [ToolCall(*item) for item in turn if not isinstance(item, str)]
 
 
-class FakeGitHub:
-    error: Exception | None = None
-
-    def ensure_indexable(self, repository):
-        if self.error:
-            raise self.error
-
-
 class FakeGit:
     """로컬 폴더를 원격 저장소처럼 쓰는 대역"""
 
     def __init__(self, source):
         self.source = source
         self.commit = "a" * 40
-        self.clones = 0
+        self.downloads = 0
+        self.error: Exception | None = None
 
     def latest_commit(self, repository):
+        if self.error:
+            raise self.error
         return self.commit
 
-    def clone(self, repository, destination):
-        self.clones += 1
+    def checkout(self, repository, commit, destination):
+        self.downloads += 1
         shutil.copytree(self.source, destination)
-        return self.commit
 
 
 @pytest.fixture
 def config(tmp_path):
     return Config(
         internal_api_token=TOKEN,
-        callback_url="http://express.test/internal/analysis-complete",
         gemini_api_key="unused",
         embedding_dimension=256,
         data_dir=tmp_path / "data",
@@ -137,6 +132,11 @@ def source(tmp_path):
     (root / "src/billing.py").write_text(
         "def create_invoice(order):\n    return order.total\n", encoding="utf-8"
     )
+    (root / "tests").mkdir()
+    (root / "tests/test_login.py").write_text(
+        "def test_verify_password():\n    assert verify_password(user, 'x')\n",
+        encoding="utf-8",
+    )
     (root / "README.md").write_text("# 예제\n로그인 예제입니다.", encoding="utf-8")
     return root
 
@@ -147,49 +147,16 @@ def gemini(config):
 
 
 @pytest.fixture
-def github():
-    return FakeGitHub()
-
-
-@pytest.fixture
 def git(source):
     return FakeGit(source)
 
 
 @pytest.fixture
-def callbacks(monkeypatch):
-    """Express로 보낸 콜백을 모은다."""
-    sent = []
-
-    class Response:
-        ok = True
-        status_code = 200
-
-    def post(url, json, headers, **options):
-        sent.append({"url": url, "json": json, "headers": headers})
-        return Response()
-
-    monkeypatch.setattr("app.clients.backend_client.requests.post", post)
-    return sent
-
-
-@pytest.fixture
-def services(config, gemini, github, git, callbacks):
-    services = build_services(config, gemini=gemini, github=github, git=git)
-    # 작업을 요청한 스레드에서 바로 실행해 결과를 기다리지 않고 확인한다.
-    services.indexing._executor.shutdown()
-    services.indexing._executor = ImmediateExecutor()
+def services(config, gemini, git):
+    services = build_services(config, gemini=gemini, git=git)
     yield services
-    services.jobs.close()
     services.usage.close()
-
-
-class ImmediateExecutor:
-    def submit(self, function, *arguments):
-        function(*arguments)
-
-    def shutdown(self, **options):
-        pass
+    services.vectors.close()
 
 
 @pytest.fixture
@@ -197,3 +164,9 @@ def client(config, services):
     client = create_app(replace(config), services).test_client()
     client.environ_base[f"HTTP_{TOKEN_HEADER.upper().replace('-', '_')}"] = TOKEN
     return client
+
+
+def read_events(response) -> list[dict]:
+    assert response.status_code == 200
+    assert response.mimetype == "application/x-ndjson"
+    return [json.loads(line) for line in response.text.splitlines()]

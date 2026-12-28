@@ -2,10 +2,8 @@ Flask
 flask-restx
 gunicorn
 python-dotenv
-requests
 
 google-genai
-faiss-cpu
 numpy
 
 tree-sitter

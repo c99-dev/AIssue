@@ -24,6 +24,11 @@ class CodeChunk:
         return f"{self.path} {self.scope}".rstrip()
 
 
+def chunk_content(lines: list[str], start: int, end: int, max_chars: int) -> str:
+    """start번째 줄부터 end번째 줄까지. 상한보다 긴 줄은 사람이 쓴 코드가 아니라서 자른다."""
+    return "\n".join(line[:max_chars] for line in lines[start - 1 : end])
+
+
 def is_supporting(path: str) -> bool:
     """테스트, 예제, 문서에 든 코드인지 확인한다."""
     return bool(_SUPPORTING_PATH.search(path.lower()))
