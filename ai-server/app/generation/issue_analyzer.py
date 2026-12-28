@@ -12,6 +12,7 @@ from app.generation import prompts
 from app.generation.code_tools import SEARCH_RESULTS, CodeTools
 from app.search.code_index import CodeIndex
 from app.search.search_service import SearchService
+from app.usage.ai_task import AiTask, Feature
 
 logger = logging.getLogger(__name__)
 
@@ -93,19 +94,21 @@ class IssueAnalyzer:
         """검색 결과에서 시작해 모델이 필요한 코드를 더 찾아 읽고 결론을 내게 한다."""
         index = self._search.open(repository)
         body = body[:MAX_ISSUE_CHARS]
-        tools = CodeTools(self._search, index)
+        task = AiTask(Feature.ISSUE_ANALYSIS, repository)
+        tools = CodeTools(self._search, index, task)
 
-        query = search_query(self._gemini, title, body)
+        query = search_query(self._gemini, title, body, task)
         hits = self._search.search(
             index,
             query,
+            task,
             keywords=f"{title}\n{body}\n{query}",
             top_k=SEARCH_RESULTS,
         )
         tools.steps.append({"type": "search", "target": query})
         prompt = prompts.issue_analysis(title, body, tools.overview(), tools.show(hits))
 
-        analysis = self._explore(prompt, tools)
+        analysis = self._explore(prompt, tools, task)
         logger.info(
             "%s: 이슈 분석을 마쳤습니다. (살펴본 횟수 %d)",
             repository.key,
@@ -120,9 +123,12 @@ class IssueAnalyzer:
             "commit_sha": index.commit,
         }
 
-    def _explore(self, prompt: str, tools: CodeTools) -> dict:
+    def _explore(self, prompt: str, tools: CodeTools, task: AiTask) -> dict:
         conversation = self._gemini.start_conversation(
-            prompt, [*tools.declarations, SUBMIT_ANALYSIS], max_output_tokens=8192
+            prompt,
+            [*tools.declarations, SUBMIT_ANALYSIS],
+            task,
+            max_output_tokens=8192,
         )
         deadline = time.monotonic() + MAX_EXPLORE_SECONDS
         for turn in range(1, MAX_TURNS + 1):
@@ -140,10 +146,11 @@ class IssueAnalyzer:
         raise GenerationError("AI가 분석 결과를 제출하지 않았습니다.")
 
 
-def search_query(gemini: GeminiClient, title: str, body: str) -> str:
+def search_query(gemini: GeminiClient, title: str, body: str, task: AiTask) -> str:
     """이슈에서 코드 검색에 쓸 문장을 만든다."""
     text = gemini.generate(
         prompts.issue_search_query(title, body),
+        task,
         schema=_QUERY_SCHEMA,
         max_output_tokens=512,
     )

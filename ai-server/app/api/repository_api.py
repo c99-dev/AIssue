@@ -12,6 +12,7 @@ from app.api.request import (
 from app.core.exceptions import IndexNotFoundError
 from app.core.repository import RepositoryRef
 from app.indexing.job_store import IndexingJob
+from app.usage.ai_task import AiTask, Feature
 
 repository_ns = Namespace("repository", description="저장소 인덱싱과 검색")
 
@@ -64,7 +65,9 @@ class RepositorySearch(Resource):
         """질문과 관련된 코드를 찾는다. 답변은 생성하지 않는다."""
         query = require_text(json_body(), "query", MAX_QUESTION_LENGTH)
         search = services().search
-        index = search.open(RepositoryRef(owner, name))
+        repository = RepositoryRef(owner, name)
+        index = search.open(repository)
+        task = AiTask(Feature.CODE_SEARCH, repository)
         return {
             "commit_sha": index.commit,
             "results": [
@@ -75,7 +78,7 @@ class RepositorySearch(Resource):
                     "content": hit.chunk.content,
                     "similarity": hit.similarity and round(hit.similarity, 4),
                 }
-                for hit in search.search(index, query)
+                for hit in search.search(index, query, task)
             ],
         }
 

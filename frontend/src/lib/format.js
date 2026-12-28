@@ -11,6 +11,20 @@ export function formatDateTime(value) {
   });
 }
 
+// Gemini 요금은 달러라서 원으로 어림한다.
+export const WON_PER_USD = 1_450;
+
+export function formatWon(usd) {
+  const won = usd * WON_PER_USD;
+  return `₩${won.toLocaleString('ko-KR', {
+    maximumFractionDigits: won < 100 ? 1 : 0,
+  })}`;
+}
+
+export function formatSeconds(milliseconds) {
+  return `${(milliseconds / 1000).toFixed(1)}초`;
+}
+
 export function formatRemaining(value) {
   if (!value) return '남은 시간 계산 중';
   const minutes = Math.ceil((new Date(value) - Date.now()) / 60_000);

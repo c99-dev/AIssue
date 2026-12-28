@@ -18,11 +18,13 @@ from app.indexing.source_loader import SourceLoader
 from app.search.embedder import CodeEmbedder
 from app.search.index_store import IndexStore
 from app.search.search_service import SearchService
+from app.usage.usage_store import UsageStore
 
 
 @dataclass(frozen=True)
 class Services:
     gemini: GeminiClient
+    usage: UsageStore
     jobs: JobStore
     indexes: IndexStore
     indexing: IndexingService
@@ -41,7 +43,8 @@ def build_services(
     git: GitClient | None = None,
 ) -> Services:
     """외부와 통신하는 부분은 테스트에서 바꿔 끼울 수 있게 인자로 받는다."""
-    gemini = gemini or GeminiClient(config)
+    usage = UsageStore(config.data_dir / "usage.db")
+    gemini = gemini or GeminiClient(config, usage)
     embedder = CodeEmbedder(gemini, config)
     indexes = IndexStore(config)
     jobs = JobStore(config.data_dir / "jobs.db")
@@ -55,6 +58,7 @@ def build_services(
     )
     return Services(
         gemini=gemini,
+        usage=usage,
         jobs=jobs,
         indexes=indexes,
         indexing=IndexingService(config, jobs, indexer, BackendClient(config)),

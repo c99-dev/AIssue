@@ -8,6 +8,7 @@ import numpy as np
 from app.clients.gemini_client import GeminiClient
 from app.core.config import Config
 from app.search.code_chunk import CodeChunk
+from app.usage.ai_task import AiTask
 
 # task_type 설정을 받는 예전 모델. gemini-embedding-2부터는 본문에 용도를 적는다.
 _TASK_TYPE_MODELS = ("gemini-embedding-001",)
@@ -24,6 +25,7 @@ class CodeEmbedder:
     def embed_documents(
         self,
         chunks: list[CodeChunk],
+        task: AiTask,
         on_progress: Callable[[int, int], None] | None = None,
     ) -> np.ndarray:
         """코드 조각을 임베딩한다. 하나라도 실패하면 예외를 던진다.
@@ -46,6 +48,7 @@ class CodeEmbedder:
                 executor.submit(
                     self._gemini.embed,
                     texts[start : start + self._batch_size],
+                    task,
                     task_type,
                     attempts=self._attempts,
                 ): start
@@ -62,11 +65,13 @@ class CodeEmbedder:
 
         return normalize([vector for start in starts for vector in results[start]])
 
-    def embed_query(self, query: str) -> np.ndarray:
+    def embed_query(self, query: str, task: AiTask) -> np.ndarray:
         if self._uses_task_type:
-            vectors = self._gemini.embed([query], "CODE_RETRIEVAL_QUERY")
+            vectors = self._gemini.embed([query], task, "CODE_RETRIEVAL_QUERY")
         else:
-            vectors = self._gemini.embed([f"task: code retrieval | query: {query}"])
+            vectors = self._gemini.embed(
+                [f"task: code retrieval | query: {query}"], task
+            )
         return normalize(vectors)
 
 

@@ -673,6 +673,22 @@ describe('질문', () => {
   });
 });
 
+test('AI 사용량은 운영자만 볼 수 있다', async () => {
+  const [user, owner] = [await env.createUser(), await createOwner()];
+  env.flask.on('GET /usage', { total: { cost_usd: 0.01 }, by_feature: [], recent_tasks: [] });
+  const usage = (options, days = 7) => env.call('GET', `/admin/ai-usage?days=${days}`, options);
+
+  assert.equal((await usage({})).status, 401);
+  assert.equal((await usage({ user })).data.errorType, 'FORBIDDEN');
+  assert.equal(env.flask.requests.length, 0);
+
+  const { data } = await usage({ user: owner });
+  assert.deepEqual(data.data, { total: { costUsd: 0.01 }, byFeature: [], recentTasks: [] });
+  for (const days of [0, 366, 'x', 1.5]) {
+    assert.equal((await usage({ user: owner }, days)).status, 400);
+  }
+});
+
 describe('알림', () => {
   test('로그인 쿠키가 있어야 연결되고 내 분석 결과를 받는다', async () => {
     const user = await env.createUser();

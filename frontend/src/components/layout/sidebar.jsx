@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { ACCOUNT_MENU, MAIN_MENU } from './navigation';
+import { getAccountMenu, MAIN_MENU } from './navigation';
+import { useAuth } from '../../hooks/use-auth';
 import { cn } from '../../lib/cn';
 
 const STORAGE_KEY = 'sidebarCollapsed';
 
 // 768px보다 좁은 화면에서는 상단 메뉴가 대신한다.
 export default function Sidebar() {
+  const { user } = useAuth();
   const [collapsed, setCollapsed] = useState(
     () => localStorage.getItem(STORAGE_KEY) === 'true',
   );
@@ -59,7 +61,7 @@ export default function Sidebar() {
       <nav aria-label="주 메뉴" className="flex flex-1 flex-col border-t pt-4">
         <div className="flex-1 space-y-1">{MAIN_MENU.map(renderMenu)}</div>
         <div className="space-y-1 border-t pt-4">
-          {ACCOUNT_MENU.map(renderMenu)}
+          {getAccountMenu(user).map(renderMenu)}
         </div>
       </nav>
     </aside>

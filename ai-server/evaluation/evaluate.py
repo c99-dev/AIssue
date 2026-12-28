@@ -35,6 +35,8 @@ from app.search.code_chunk import CodeChunk, split_supporting
 from app.search.code_index import CodeIndex
 from app.search.embedder import CodeEmbedder, normalize
 from app.search.keyword_index import KeywordIndex
+from app.usage.ai_task import AiTask, Feature
+from app.usage.usage_store import UsageStore
 from evaluation.cases import Case, checkout, load_cases
 from evaluation.legacy import CharacterSplitter, preprocess
 
@@ -42,6 +44,7 @@ RESULTS = Path(__file__).with_name("results.json")
 MODES = ("legacy", "vector", "keyword", "hybrid-full", "hybrid")
 LEGACY_OVERLAP = 500
 FILE_RANKS = (1, 3, 5)
+TASK = AiTask(Feature.CODE_SEARCH)
 
 
 class CachedGemini(GeminiClient):
@@ -52,7 +55,7 @@ class CachedGemini(GeminiClient):
     """
 
     def __init__(self, config: Config, path: Path, *, offline: bool):
-        super().__init__(config)
+        super().__init__(config, UsageStore(path.with_name("usage.db")))
         self._offline = offline
         self._lock = threading.Lock()
         self._db = sqlite3.connect(path, check_same_thread=False)
@@ -61,7 +64,7 @@ class CachedGemini(GeminiClient):
         )
         self.missing: dict[str, str] = {}
 
-    def embed(self, texts, task_type=None, *, attempts=0):
+    def embed(self, texts, task=None, task_type=None, *, attempts=0):
         dimension = self._config.embedding_dimension
         vectors = []
         for text in texts:
@@ -80,7 +83,7 @@ class CachedGemini(GeminiClient):
         batches = [items[start : start + size] for start in range(0, len(items), size)]
 
         def embed_batch(batch: list[tuple[str, str]]) -> None:
-            vectors = super(CachedGemini, self).embed([text for _, text in batch])
+            vectors = super(CachedGemini, self).embed([text for _, text in batch], TASK)
             for (key, _), vector in zip(batch, vectors, strict=True):
                 self._put(key, np.asarray(vector, dtype=np.float32).tobytes())
 
@@ -90,13 +93,13 @@ class CachedGemini(GeminiClient):
                     print(f"임베딩 {done}/{len(batches)}", flush=True)
         self.missing.clear()
 
-    def generate(self, prompt, **options):
+    def generate(self, prompt, task, **options):
         key = _key(self._config.llm_model, prompt)
         value = self._get(key)
         if value is None:
             if self._offline:
                 return '{"query": "-"}'
-            value = super().generate(prompt, **options)
+            value = super().generate(prompt, task, **options)
             self._put(key, value)
         return value
 
@@ -138,14 +141,14 @@ class Evaluator:
         if modes == ("keyword",):
             return {mode: distinct(paths) for mode, paths in results.items()}
 
-        query = search_query(self._gemini, case.title, case.body)
+        query = search_query(self._gemini, case.title, case.body, TASK)
         if "legacy" in modes:
             vectors = self._embed_raw([chunk.content for chunk in legacy])
             question = self._embed_raw([preprocess(query)])
             results["legacy"] = _search(legacy, vectors, question, self._top_k)
         if "vector" in modes or "hybrid-full" in modes:
             vectors = self._embed_chunks(chunks)
-            question = self._embedder.embed_query(query)
+            question = self._embedder.embed_query(query, TASK)
             if "vector" in modes:
                 results["vector"] = _search(chunks, vectors, question, self._top_k)
             if "hybrid-full" in modes:
@@ -157,19 +160,19 @@ class Evaluator:
             results["hybrid"] = _search(
                 main + rest,
                 self._embed_chunks(main),
-                self._embedder.embed_query(query),
+                self._embedder.embed_query(query, TASK),
                 self._top_k,
                 f"{issue}\n{query}",
             )
         return {mode: distinct(paths) for mode, paths in results.items()}
 
     def _embed_chunks(self, chunks: list[CodeChunk]) -> np.ndarray:
-        return self._embedder.embed_documents(chunks)
+        return self._embedder.embed_documents(chunks, TASK)
 
     def _embed_raw(self, texts: list[str]) -> np.ndarray:
         vectors = []
         for start in range(0, len(texts), self._batch):
-            vectors += self._gemini.embed(texts[start : start + self._batch])
+            vectors += self._gemini.embed(texts[start : start + self._batch], TASK)
         return normalize(vectors)
 
 

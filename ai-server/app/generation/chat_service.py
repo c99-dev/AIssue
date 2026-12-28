@@ -4,6 +4,7 @@ from app.clients.gemini_client import GeminiClient
 from app.core.repository import RepositoryRef
 from app.generation import prompts
 from app.search.search_service import SearchService
+from app.usage.ai_task import AiTask, Feature
 
 CONTEXT_CHUNKS = 6
 HISTORY_MESSAGES = 4
@@ -21,7 +22,8 @@ class ChatService:
         """messages의 마지막 항목이 질문이고 앞의 항목은 이전 대화다."""
         index = self._search.open(repository)
         question = messages[-1]["content"]
-        hits = self._search.search(index, question, top_k=CONTEXT_CHUNKS)
+        task = AiTask(Feature.CHAT, repository)
+        hits = self._search.search(index, question, task, top_k=CONTEXT_CHUNKS)
 
         documents = {
             document["path"]: document["content"][: DOCUMENT_CHARS[kind]]
@@ -34,7 +36,8 @@ class ChatService:
         answer = self._gemini.generate(
             prompts.repository_answer(
                 repository.full_name, question, documents, hits, history
-            )
+            ),
+            task,
         )
         return {
             "answer": answer,

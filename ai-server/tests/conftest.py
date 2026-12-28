@@ -31,7 +31,7 @@ class FakeGemini:
         self.turns: list[list[tuple[str, dict]] | Exception] = []
         self.conversations: list[FakeConversation] = []
 
-    def embed(self, texts, task_type=None, *, attempts=0):
+    def embed(self, texts, task, task_type=None, *, attempts=0):
         if self.embedding_error:
             raise self.embedding_error
         self.embedded.extend(texts)
@@ -41,14 +41,14 @@ class FakeGemini:
                 vectors[row, zlib.crc32(token.encode()) % self.dimension] += 1
         return vectors.tolist()
 
-    def generate(self, prompt, *, schema=None, max_output_tokens=0):
+    def generate(self, prompt, task, *, schema=None, max_output_tokens=0):
         self.prompts.append(prompt)
         response = self.responses.pop(0) if self.responses else GenerationError("없음")
         if isinstance(response, Exception):
             raise response
         return response
 
-    def start_conversation(self, prompt, tools, *, max_output_tokens=0):
+    def start_conversation(self, prompt, tools, task, *, max_output_tokens=0):
         self.prompts.append(prompt)
         self.conversations.append(FakeConversation(self.turns))
         return self.conversations[-1]
@@ -163,6 +163,7 @@ def services(config, gemini, github, git, callbacks):
     services.indexing._executor = ImmediateExecutor()
     yield services
     services.jobs.close()
+    services.usage.close()
 
 
 class ImmediateExecutor:

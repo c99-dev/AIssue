@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Github, LogOut, Menu, User, X } from 'lucide-react';
-import { ACCOUNT_MENU, MAIN_MENU } from './navigation';
+import { getAccountMenu, MAIN_MENU } from './navigation';
 import { useAuth } from '../../hooks/use-auth';
 import { cn } from '../../lib/cn';
 import Avatar from '../avatar';
@@ -78,7 +78,7 @@ export default function Navbar() {
       {isMenuOpen && (
         <nav aria-label="모바일 메뉴" className="border-b p-2 md:hidden">
           {user
-            ? [...MAIN_MENU, ...ACCOUNT_MENU].map(
+            ? [...MAIN_MENU, ...getAccountMenu(user)].map(
                 ({ path, icon: Icon, label }) => (
                   <NavLink
                     key={path}

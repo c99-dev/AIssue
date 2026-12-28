@@ -8,6 +8,7 @@ from app.api.chat_api import chat_ns
 from app.api.issue_api import issue_ns
 from app.api.repository_api import repository_ns
 from app.api.translation_api import translation_ns
+from app.api.usage_api import usage_ns
 from app.core.config import Config
 from app.core.exceptions import AppError
 from app.core.responses import error_response
@@ -27,6 +28,7 @@ def register_api(app: Flask, config: Config) -> None:
     for namespace in (repository_ns, issue_ns, chat_ns):
         api.add_namespace(namespace, path="/repositories/<string:owner>/<string:name>")
     api.add_namespace(translation_ns, path="/translations")
+    api.add_namespace(usage_ns, path="/usage")
 
     # 예외를 응답으로 바꾸는 곳을 한 군데로 모아 API마다 반복하지 않는다.
     @api.errorhandler(AppError)

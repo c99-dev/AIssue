@@ -1,6 +1,9 @@
 """Gemini API 호출"""
 
 import logging
+import time
+from collections.abc import Callable
+from functools import partial
 
 from google import genai
 from google.genai import errors, types
@@ -8,6 +11,9 @@ from google.genai import errors, types
 from app.clients.gemini_conversation import Conversation, Tool
 from app.core.config import Config
 from app.core.exceptions import ConfigurationError, EmbeddingError, GenerationError
+from app.usage.ai_task import AiTask
+from app.usage.pricing import TokenUsage
+from app.usage.usage_store import UsageStore
 
 logger = logging.getLogger(__name__)
 
@@ -15,14 +21,20 @@ _RETRY_STATUS_CODES = [408, 429, 500, 502, 503, 504]
 
 
 class GeminiClient:
-    """텍스트 생성과 임베딩을 한 클라이언트로 처리한다. 재시도는 SDK에 맡긴다."""
+    """텍스트 생성과 임베딩을 한 클라이언트로 처리한다. 재시도는 SDK에 맡긴다.
 
-    def __init__(self, config: Config, client: genai.Client | None = None):
+    모든 호출은 어떤 작업에서 불렀는지 받아 토큰과 비용을 기록한다.
+    """
+
+    def __init__(
+        self, config: Config, usage: UsageStore, client: genai.Client | None = None
+    ):
         # 처음 호출할 때 만들면 여러 thread가 동시에 만들 수 있다. 그때 버려진
         # 클라이언트가 정리되면서 아직 쓰고 있는 연결까지 닫힌다.
         if client is None and config.gemini_api_key:
             client = _create_client(config)
         self._config = config
+        self._usage = usage
         self._client = client
 
     @property
@@ -35,7 +47,12 @@ class GeminiClient:
         return self._client
 
     def generate(
-        self, prompt: str, *, schema: dict | None = None, max_output_tokens: int = 4096
+        self,
+        prompt: str,
+        task: AiTask,
+        *,
+        schema: dict | None = None,
+        max_output_tokens: int = 4096,
     ) -> str:
         """텍스트를 생성한다. schema를 주면 그 구조의 JSON 문자열을 돌려준다.
 
@@ -47,7 +64,7 @@ class GeminiClient:
             config.response_mime_type = "application/json"
             config.response_json_schema = schema
 
-        response = self._generate(prompt, config)
+        response = self._generate(prompt, config, task)
         text = (response.text or "").strip()
         if not text:
             logger.warning("Gemini가 빈 응답을 돌려줬습니다.")
@@ -55,11 +72,16 @@ class GeminiClient:
         return text
 
     def start_conversation(
-        self, prompt: str, tools: list[Tool], *, max_output_tokens: int = 4096
+        self,
+        prompt: str,
+        tools: list[Tool],
+        task: AiTask,
+        *,
+        max_output_tokens: int = 4096,
     ) -> Conversation:
         """모델이 도구를 부르며 여러 번 주고받는 대화를 시작한다."""
         return Conversation(
-            self._generate,
+            partial(self._generate, task=task),
             prompt,
             tools,
             max_output_tokens=max_output_tokens,
@@ -70,19 +92,47 @@ class GeminiClient:
         self,
         contents: str | list[types.Content],
         config: types.GenerateContentConfig,
+        task: AiTask,
     ) -> types.GenerateContentResponse:
+        models = self._get_client().models
+        model = self._config.llm_model
         try:
-            return self._get_client().models.generate_content(
-                model=self._config.llm_model, contents=contents, config=config
+            return self._measure(
+                task,
+                model,
+                lambda: models.generate_content(
+                    model=model, contents=contents, config=config
+                ),
             )
-        except ConfigurationError:
-            raise
         except Exception as error:
             _log_failure("텍스트 생성", error)
             raise GenerationError("AI 답변을 만들지 못했습니다.") from error
 
+    def _measure[Response](
+        self, task: AiTask, model: str, call: Callable[[], Response]
+    ) -> Response:
+        """호출하고 걸린 시간과 토큰을 기록한다. 실패한 호출도 남긴다."""
+        started = time.perf_counter()
+        response = None
+        try:
+            response = call()
+            return response
+        finally:
+            self._usage.record(
+                task,
+                model,
+                _token_usage(response),
+                seconds=time.perf_counter() - started,
+                is_success=response is not None,
+            )
+
     def embed(
-        self, texts: list[str], task_type: str | None = None, *, attempts: int = 0
+        self,
+        texts: list[str],
+        task: AiTask,
+        task_type: str | None = None,
+        *,
+        attempts: int = 0,
     ) -> list[list[float]]:
         """텍스트마다 임베딩을 하나씩 만든다. attempts를 주면 기본 재시도 횟수를 바꾼다.
 
@@ -90,22 +140,25 @@ class GeminiClient:
         각 텍스트를 Content로 감싸야 따로 계산된다.
         """
         contents = [types.Content(parts=[types.Part(text=text)]) for text in texts]
+        options = types.EmbedContentConfig(
+            output_dimensionality=self._config.embedding_dimension,
+            task_type=task_type,
+            http_options=types.HttpOptions(
+                retry_options=_retry_options(
+                    attempts or self._config.gemini_max_attempts
+                )
+            ),
+        )
+        models = self._get_client().models
+        model = self._config.embedding_model
         try:
-            response = self._get_client().models.embed_content(
-                model=self._config.embedding_model,
-                contents=contents,
-                config=types.EmbedContentConfig(
-                    output_dimensionality=self._config.embedding_dimension,
-                    task_type=task_type,
-                    http_options=types.HttpOptions(
-                        retry_options=_retry_options(
-                            attempts or self._config.gemini_max_attempts
-                        )
-                    ),
+            response = self._measure(
+                task,
+                model,
+                lambda: models.embed_content(
+                    model=model, contents=contents, config=options
                 ),
             )
-        except ConfigurationError:
-            raise
         except Exception as error:
             _log_failure("임베딩", error)
             raise EmbeddingError("코드 임베딩을 만들지 못했습니다.") from error
@@ -116,6 +169,20 @@ class GeminiClient:
                 f"임베딩 개수가 맞지 않습니다. (요청 {len(texts)}, 응답 {len(vectors)})"
             )
         return vectors
+
+
+def _token_usage(response) -> TokenUsage:
+    """응답에 적힌 토큰 수. 사용량을 알려 주지 않은 응답은 0으로 둔다."""
+    metadata = getattr(response, "usage_metadata", None)
+
+    def count(name: str) -> int:
+        return getattr(metadata, name, None) or 0
+
+    return TokenUsage(
+        input=count("prompt_token_count"),
+        cached=count("cached_content_token_count"),
+        output=count("candidates_token_count") + count("thoughts_token_count"),
+    )
 
 
 def _create_client(config: Config) -> genai.Client:

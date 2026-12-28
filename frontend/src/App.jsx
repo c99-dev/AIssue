@@ -10,6 +10,7 @@ import PrivacyPolicyPage from './pages/privacy-policy-page';
 import TermsOfServicePage from './pages/terms-of-service-page';
 
 // 로그인한 뒤에 쓰는 화면은 필요할 때 받는다.
+const AiUsagePage = lazy(() => import('./pages/ai-usage-page'));
 const DashboardPage = lazy(() => import('./pages/dashboard-page'));
 const IssuePage = lazy(() => import('./pages/issue-page'));
 const IssuesPage = lazy(() => import('./pages/issues-page'));
@@ -51,6 +52,7 @@ export default function App() {
         <Route path="/issues" element={<IssuesPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        {user?.isOwner && <Route path="/ai-usage" element={<AiUsagePage />} />}
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

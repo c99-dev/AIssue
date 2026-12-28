@@ -53,6 +53,14 @@ export function parsePaging(query, maxLimit = 100) {
   return { limit, offset };
 }
 
+export function parseDays(value = 30, maxDays = 365) {
+  const days = Number(value);
+  if (!Number.isInteger(days) || days < 1 || days > maxDays) {
+    throw badRequest(`days는 1부터 ${maxDays}까지 쓸 수 있습니다.`);
+  }
+  return days;
+}
+
 export function parseIssueState(value) {
   if (!value) return null;
   if (value !== 'open' && value !== 'closed') {

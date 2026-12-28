@@ -135,6 +135,9 @@ async function chat(fullName, messages) {
   );
 }
 
+const getUsage = async (days) =>
+  toCamelCase(await request('GET', `/usage?days=${days}`));
+
 export default {
   requestIndexing,
   getIndexingJob,
@@ -142,4 +145,5 @@ export default {
   translate,
   analyzeIssue,
   chat,
+  getUsage,
 };

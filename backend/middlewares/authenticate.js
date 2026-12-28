@@ -1,6 +1,7 @@
 import { expressjwt } from 'express-jwt';
 import config from '../config.js';
 import authService from '../services/authService.js';
+import userService from '../services/userService.js';
 import { AppError } from '../utils/errors.js';
 import { isSameToken } from '../utils/tokens.js';
 
@@ -15,6 +16,15 @@ export const authenticate = expressjwt({
 // EventSource는 헤더를 보낼 수 없어 알림 연결은 로그인 쿠키로 확인한다.
 export async function authenticateByCookie(req, res, next) {
   req.user = await authService.findSessionUser(req.cookies.refreshToken);
+  next();
+}
+
+// 토큰에 적힌 값이 아니라 DB의 GitHub 사용자 번호로 운영자인지 확인한다.
+export async function requireOwner(req, res, next) {
+  const user = await userService.getUser(req.user.userId);
+  if (!user.isOwner) {
+    throw new AppError(403, 'FORBIDDEN', '운영자만 볼 수 있습니다.');
+  }
   next();
 }
 

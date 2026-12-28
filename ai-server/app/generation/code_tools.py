@@ -13,6 +13,7 @@ from app.generation import prompts
 from app.search.code_chunk import CodeChunk, is_supporting
 from app.search.code_index import CodeIndex, SearchHit
 from app.search.search_service import SearchService
+from app.usage.ai_task import AiTask
 
 SEARCH_RESULTS = 5
 MAX_READ_LINES = 200
@@ -52,9 +53,10 @@ class CodeTools:
 
     declarations = [SEARCH_CODE, READ_FILE]
 
-    def __init__(self, search: SearchService, index: CodeIndex):
+    def __init__(self, search: SearchService, index: CodeIndex, task: AiTask):
         self._search = search
         self._index = index
+        self._task = task
         self._shown: set[CodeChunk] = set()
         self.steps: list[dict[str, str]] = []
 
@@ -104,7 +106,9 @@ class CodeTools:
         if not query:
             return "query에 찾을 내용을 적어야 합니다."
         self.steps.append({"type": "search", "target": query})
-        return self.show(self._search.search(self._index, query, top_k=SEARCH_RESULTS))
+        return self.show(
+            self._search.search(self._index, query, self._task, top_k=SEARCH_RESULTS)
+        )
 
     def _read_file(self, path: str, start: int, end: int) -> str:
         lines = self._index.lines_of(path)

@@ -6,6 +6,7 @@ from app.clients.gemini_client import GeminiClient
 from app.core.repository import RepositoryRef
 from app.generation import prompts
 from app.search.index_store import IndexStore
+from app.usage.ai_task import AiTask, Feature
 
 MAX_README_CHARS = 12_000
 
@@ -29,6 +30,7 @@ class ReadmeSummarizer:
         if "summary" not in readme:
             readme["summary"] = self._gemini.generate(
                 prompts.readme_summary(repository.full_name, text[:MAX_README_CHARS]),
+                AiTask(Feature.README_SUMMARY, repository),
                 max_output_tokens=2048,
             )
             self._store.save_documents(repository, index)

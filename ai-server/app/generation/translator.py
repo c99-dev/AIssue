@@ -2,6 +2,7 @@
 
 from app.clients.gemini_client import GeminiClient
 from app.generation import prompts
+from app.usage.ai_task import AiTask, Feature
 
 
 class Translator:
@@ -11,7 +12,11 @@ class Translator:
     def to_korean(self, text: str) -> str:
         if is_korean(text):
             return text
-        return self._gemini.generate(prompts.translation(text), max_output_tokens=512)
+        return self._gemini.generate(
+            prompts.translation(text),
+            AiTask(Feature.TRANSLATION),
+            max_output_tokens=512,
+        )
 
 
 def is_korean(text: str) -> bool:

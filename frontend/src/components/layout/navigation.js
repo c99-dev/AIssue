@@ -1,4 +1,5 @@
 import {
+  Activity,
   AlertCircle,
   LayoutDashboard,
   ScrollText,
@@ -12,7 +13,11 @@ export const MAIN_MENU = [
   { path: '/issues', icon: AlertCircle, label: '이슈' },
 ];
 
-export const ACCOUNT_MENU = [
+const ACCOUNT_MENU = [
   { path: '/profile', icon: User, label: '내 프로필' },
   { path: '/settings', icon: Settings, label: '설정' },
 ];
+const OWNER_MENU = [{ path: '/ai-usage', icon: Activity, label: 'AI 사용량' }];
+
+export const getAccountMenu = (user) =>
+  user.isOwner ? [...OWNER_MENU, ...ACCOUNT_MENU] : ACCOUNT_MENU;

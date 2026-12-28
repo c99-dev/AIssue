@@ -15,6 +15,7 @@ from app.search.code_chunk import CodeChunk, split_supporting
 from app.search.code_index import CodeIndex, content_key
 from app.search.embedder import CodeEmbedder
 from app.search.index_store import IndexStore
+from app.usage.ai_task import AiTask, Feature
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +101,9 @@ class RepositoryIndexer:
                     20 + 75 * done // total, f"코드 임베딩을 만드는 중 ({done}/{total})"
                 )
 
-            vectors = self._embedder.embed_documents(list(missing.values()), report)
+            vectors = self._embedder.embed_documents(
+                list(missing.values()), AiTask(Feature.INDEXING, repository), report
+            )
             known.update(zip(missing, vectors, strict=True))
         return np.stack([known[key] for key in keys])
 

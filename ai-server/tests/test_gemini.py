@@ -10,8 +10,11 @@ from google.genai import types
 from app.clients.gemini_client import GeminiClient
 from app.clients.gemini_conversation import Tool, ToolCall
 from app.core.exceptions import ConfigurationError, EmbeddingError, GenerationError
+from app.core.repository import RepositoryRef
 from app.search.code_chunk import CodeChunk
 from app.search.embedder import CodeEmbedder
+from app.usage.ai_task import AiTask, Feature
+from app.usage.pricing import TokenUsage
 
 
 class FakeModels:
@@ -34,19 +37,37 @@ class FakeModels:
         if self.error:
             raise self.error
         return SimpleNamespace(
-            text=self.text, candidates=[SimpleNamespace(content=self.content)]
+            text=self.text,
+            candidates=[SimpleNamespace(content=self.content)],
+            usage_metadata=types.GenerateContentResponseUsageMetadata(
+                prompt_token_count=100,
+                cached_content_token_count=40,
+                candidates_token_count=7,
+                thoughts_token_count=3,
+            ),
         )
+
+
+TASK = AiTask(Feature.CODE_SEARCH, RepositoryRef("pallets", "click"))
+
+
+class FakeUsage:
+    def __init__(self):
+        self.records = []
+
+    def record(self, task, model, usage, *, seconds, is_success):
+        self.records.append((task, model, usage, is_success))
 
 
 def service(config, **options):
     models = FakeModels(**options)
-    return GeminiClient(config, SimpleNamespace(models=models)), models
+    return GeminiClient(config, FakeUsage(), SimpleNamespace(models=models)), models
 
 
 def test_텍스트마다_따로_감싸서_임베딩을_요청한다(config):
     gemini, models = service(config)
 
-    assert len(gemini.embed(["a", "b"])) == 2
+    assert len(gemini.embed(["a", "b"], TASK)) == 2
     _, contents, options = models.calls[0]
     assert [content.parts[0].text for content in contents] == ["a", "b"]
     assert options.output_dimensionality == config.embedding_dimension
@@ -56,8 +77,8 @@ def test_인덱싱은_분당_한도가_풀릴_때까지_기다리고_질의는_�
     gemini, models = service(config)
     embedder = CodeEmbedder(gemini, config)
 
-    embedder.embed_documents([CodeChunk("a.py", 1, 1, "코드", "Login.check")])
-    embedder.embed_query("질문")
+    embedder.embed_documents([CodeChunk("a.py", 1, 1, "코드", "Login.check")], TASK)
+    embedder.embed_query("질문", TASK)
 
     document, query = (call[2].http_options.retry_options for call in models.calls)
     waits = [
@@ -72,7 +93,7 @@ def test_임베딩이_하나로_합쳐지면_실패로_본다(config):
     gemini, _ = service(config, merge=True)
 
     with pytest.raises(EmbeddingError):
-        gemini.embed(["a", "b"])
+        gemini.embed(["a", "b"], TASK)
 
 
 def test_생성_실패와_빈_답변은_정상_결과로_돌려주지_않는다(config):
@@ -83,23 +104,23 @@ def test_생성_실패와_빈_답변은_정상_결과로_돌려주지_않는다(
     ):
         gemini, _ = service(config, **options)
         with pytest.raises(GenerationError):
-            gemini.generate("질문")
+            gemini.generate("질문", TASK)
 
 
 def test_키가_없으면_원인을_알_수_있다(config):
-    gemini = GeminiClient(replace(config, gemini_api_key=""))
+    gemini = GeminiClient(replace(config, gemini_api_key=""), FakeUsage())
 
     assert not gemini.is_configured
     with pytest.raises(ConfigurationError):
-        gemini.generate("질문")
+        gemini.generate("질문", TASK)
 
 
 def test_새_모델은_용도를_본문에_적는다(config):
     gemini, models = service(config)
     embedder = CodeEmbedder(gemini, config)
 
-    embedder.embed_documents([CodeChunk("a.py", 1, 1, "x = 1")])
-    vector = embedder.embed_query("x는 무엇인가")
+    embedder.embed_documents([CodeChunk("a.py", 1, 1, "x = 1")], TASK)
+    vector = embedder.embed_query("x는 무엇인가", TASK)
 
     texts = [contents[0].parts[0].text for _, contents, _ in models.calls]
     assert texts == [
@@ -115,8 +136,8 @@ def test_예전_모델은_용도를_설정값으로_넘긴다(config):
     gemini, models = service(config)
     embedder = CodeEmbedder(gemini, config)
 
-    embedder.embed_documents([CodeChunk("a.py", 1, 1, "x = 1")])
-    embedder.embed_query("x")
+    embedder.embed_documents([CodeChunk("a.py", 1, 1, "x = 1")], TASK)
+    embedder.embed_query("x", TASK)
 
     assert [options.task_type for _, _, options in models.calls] == [
         "RETRIEVAL_DOCUMENT",
@@ -126,12 +147,12 @@ def test_예전_모델은_용도를_설정값으로_넘긴다(config):
 
 def test_여러_묶음의_순서를_지킨다(config):
     class Ordered:
-        def embed(self, texts, task_type=None, *, attempts=0):
+        def embed(self, texts, task, task_type=None, *, attempts=0):
             return [[float(text.rsplit(" ", 1)[1]) + 1, 1.0] for text in texts]
 
     embedder = CodeEmbedder(Ordered(), replace(config, embedding_batch_size=2))
     vectors = embedder.embed_documents(
-        [CodeChunk("f", 1, 1, str(number)) for number in range(7)]
+        [CodeChunk("f", 1, 1, str(number)) for number in range(7)], TASK
     )
 
     ratios = vectors[:, 0] / vectors[:, 1]
@@ -147,9 +168,9 @@ def test_동시에_처음_호출해도_클라이언트는_하나다(config, monk
         return created[-1]
 
     monkeypatch.setattr("app.clients.gemini_client.genai.Client", slow_client)
-    gemini = GeminiClient(replace(config, gemini_api_key="test"))
+    gemini = GeminiClient(replace(config, gemini_api_key="test"), FakeUsage())
     with ThreadPoolExecutor(max_workers=8) as executor:
-        list(executor.map(gemini.generate, ["질문"] * 8))
+        list(executor.map(lambda _: gemini.generate("질문", TASK), range(8)))
 
     assert len(created) == 1
 
@@ -167,7 +188,7 @@ def test_도구를_쓰는_대화는_모델이_보낸_내용을_그대로_돌려�
     )
     gemini, models = service(config, content=answer)
     tool = Tool("read", "읽는다", {"type": "object", "properties": {}})
-    conversation = gemini.start_conversation("질문", [tool])
+    conversation = gemini.start_conversation("질문", [tool], TASK)
 
     calls = conversation.request_calls()
     conversation.add_results([(call, f"결과 {call.id}") for call in calls])
@@ -188,4 +209,20 @@ def test_도구를_쓰는_대화는_모델이_보낸_내용을_그대로_돌려�
 def test_도구를_부르지_않은_응답은_빈_목록으로_알린다(config):
     for content in (None, types.Content(role="model", parts=[types.Part(text="답")])):
         gemini, _ = service(config, content=content)
-        assert gemini.start_conversation("질문", []).request_calls() == []
+        assert gemini.start_conversation("질문", [], TASK).request_calls() == []
+
+
+def test_작업과_토큰을_기록하고_실패한_호출도_남긴다(config):
+    gemini, _ = service(config)
+    gemini.generate("질문", TASK)
+    gemini.embed(["a"], TASK)
+
+    failing, _ = service(config, error=RuntimeError("한도 초과"))
+    with pytest.raises(GenerationError):
+        failing.generate("질문", TASK)
+
+    assert gemini._usage.records == [
+        (TASK, config.llm_model, TokenUsage(input=100, cached=40, output=10), True),
+        (TASK, config.embedding_model, TokenUsage(), True),
+    ]
+    assert failing._usage.records == [(TASK, config.llm_model, TokenUsage(), False)]
