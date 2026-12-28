@@ -22,17 +22,17 @@ async function findRepository(req) {
 
 // 저장소 분석 시작
 async function analyzeRepository(req, res) {
-  const { repository, isRecentResult } = await RepositoryAnalysisService.start({
+  const { repository, isExistingResult } = await RepositoryAnalysisService.start({
     userId: req.user.userId,
     githubAccessToken: req.githubAccessToken,
     repoUrl: req.body?.repoUrl,
   });
-  res.status(isRecentResult ? 200 : 202).json({
+  res.status(isExistingResult ? 200 : 202).json({
     success: true,
-    message: isRecentResult
-      ? '최근 분석한 결과를 사용합니다.'
+    message: isExistingResult
+      ? '이미 분석한 결과를 사용합니다.'
       : '저장소 분석을 시작했습니다.',
-    data: { ...RepositoryAnalysisService.toStatus(repository), isRecentResult },
+    data: { ...RepositoryAnalysisService.toStatus(repository), isExistingResult },
   });
 }
 

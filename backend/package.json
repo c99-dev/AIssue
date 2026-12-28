@@ -9,6 +9,7 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "db:setup": "node database/setup.js",
+    "usage:reset": "node scripts/reset-usage.js",
     "lint": "eslint .",
     "test": "node --test \"tests/**/*.test.js\""
   },

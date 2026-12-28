@@ -17,7 +17,6 @@ function toRepository(row) {
     licenseSpdxId: row.license_spdx_id,
     licenseFilename: row.license_filename,
     readmeFilename: row.readme_filename,
-    readmeSha: row.readme_sha,
     readmeSummaryGpt: row.readme_summary_gpt,
     star: row.star,
     fork: row.fork,
@@ -57,16 +56,20 @@ async function findByFullName(fullName) {
   return toRepository(row);
 }
 
-// 분석을 요청할 때 GitHub의 최신 정보를 반영한다.
+// 분석을 요청할 때 GitHub의 최신 정보를 반영한다. 설명이 바뀌면 번역할 때까지 원문을 보여 준다.
 async function upsert(info) {
   const { insertId } = await Database.query(
     `INSERT INTO repositories
-       (github_repo_id, full_name, html_url, default_branch, star, fork, license_spdx_id)
-     VALUES (?, ?, ?, ?, ?, ?,
+       (github_repo_id, full_name, description, description_original, html_url,
+        default_branch, star, fork, license_spdx_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?,
        (SELECT license_spdx_id FROM licenses WHERE license_spdx_id = ?))
      ON DUPLICATE KEY UPDATE
        repo_id = LAST_INSERT_ID(repo_id),
        full_name = VALUES(full_name),
+       description = IF(description_original <=> VALUES(description_original),
+                        description, VALUES(description)),
+       description_original = VALUES(description_original),
        html_url = VALUES(html_url),
        default_branch = VALUES(default_branch),
        star = VALUES(star),
@@ -75,6 +78,8 @@ async function upsert(info) {
     [
       info.githubRepoId,
       info.fullName,
+      info.description,
+      info.description,
       info.htmlUrl,
       info.defaultBranch,
       info.star,

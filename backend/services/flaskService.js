@@ -4,6 +4,8 @@ import { AppError } from '../utils/errors.js';
 const DEFAULT_TIMEOUT_MS = 15_000;
 // Gemini 재시도까지 기다린다.
 const GENERATION_TIMEOUT_MS = 180_000;
+// 분석을 마무리하는 동안 기다리는 요약과 번역은 늦으면 건너뛴다.
+const DESCRIPTION_TIMEOUT_MS = 30_000;
 
 async function request(method, path, body, timeout = DEFAULT_TIMEOUT_MS) {
   let response;
@@ -44,7 +46,7 @@ function toError(status, data) {
     return new AppError(
       409,
       'ANALYSIS_REQUIRED',
-      '저장소 분석 결과가 없습니다. 저장소를 다시 분석해주세요.'
+      '저장소를 다시 분석해야 이용할 수 있습니다.'
     );
   }
   if (status === 400) {
@@ -58,10 +60,12 @@ function toError(status, data) {
   );
 }
 
-async function requestIndexing(repoUrl, userId) {
+// maxSourceMb를 주면 분석할 코드가 그보다 큰 저장소를 거부한다.
+async function requestIndexing(repoUrl, { userId, maxSourceMb }) {
   const { data } = await request('POST', '/repository/index', {
     repo_url: repoUrl,
     user_id: userId,
+    max_source_mb: maxSourceMb,
   });
   return data;
 }
@@ -77,12 +81,13 @@ async function getIndexingStatus(fullName) {
   }
 }
 
-async function summarizeReadme(fullName, content) {
+// 분석한 README를 요약한다. README가 없으면 null
+async function summarizeReadme(fullName) {
   const { data } = await request(
     'POST',
     '/repository/summarize-readme',
-    { repo_name: fullName, readme_content: content },
-    GENERATION_TIMEOUT_MS
+    { repo_name: fullName },
+    DESCRIPTION_TIMEOUT_MS
   );
   return data.summary;
 }
@@ -92,7 +97,7 @@ async function translate(text) {
     'POST',
     '/repository/translate',
     { text: text.slice(0, 1000) },
-    GENERATION_TIMEOUT_MS
+    DESCRIPTION_TIMEOUT_MS
   );
   return data.translated_text;
 }

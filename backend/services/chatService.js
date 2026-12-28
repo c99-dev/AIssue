@@ -4,7 +4,7 @@ import FlaskService from './flaskService.js';
 import { assertReady } from './issueAnalysisService.js';
 import UsageService from './usageService.js';
 
-const HISTORY_MESSAGES = 6;
+const HISTORY_MESSAGES = 4;
 
 // 이전 대화는 화면이 보낸 값이 아니라 DB에서 읽어 바꿔치기할 수 없게 한다.
 async function ask({ userId, repoId, content }) {

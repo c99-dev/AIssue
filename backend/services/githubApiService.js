@@ -120,13 +120,15 @@ async function getRepository(owner, name, accessToken) {
   return {
     githubRepoId: data.id,
     fullName: data.full_name,
-    description: data.description,
+    description: data.description?.trim() || null,
     htmlUrl: data.html_url,
     defaultBranch: data.default_branch,
     licenseSpdxId: data.license?.spdx_id ?? null,
     star: data.stargazers_count,
     fork: data.forks_count,
     openCount: data.open_issues_count,
+    // GitHub은 KB 단위로 알려 준다.
+    sizeMb: data.size / 1024,
     isPrivate: data.private,
     isArchived: data.archived,
     isDisabled: data.disabled,
@@ -143,14 +145,9 @@ async function getLanguages(fullName, accessToken) {
   }));
 }
 
-async function getReadme(fullName, accessToken) {
+async function getReadmePath(fullName, accessToken) {
   const data = await getOrNull(`/repos/${fullName}/readme`, accessToken);
-  if (!data) return null;
-  return {
-    path: data.path,
-    sha: data.sha,
-    content: Buffer.from(data.content ?? '', 'base64').toString('utf8'),
-  };
+  return data?.path ?? null;
 }
 
 async function getLicensePath(fullName, accessToken) {
@@ -213,7 +210,7 @@ export default {
   getPrimaryEmail,
   getRepository,
   getLanguages,
-  getReadme,
+  getReadmePath,
   getLicensePath,
   getOpenIssues,
   getIssueComments,

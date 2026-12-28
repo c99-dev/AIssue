@@ -6,6 +6,8 @@ import { createTables } from '../database/setup.js';
 
 const JWT_SECRET = 'test-jwt-secret-test-jwt-secret-test';
 export const INTERNAL_TOKEN = 'test-internal-token';
+export const OWNER_GITHUB_ID = 1;
+let nextGithubId = 1000;
 
 async function listen(handler) {
   const server = http.createServer(handler);
@@ -111,11 +113,13 @@ export async function startEnvironment() {
     MYSQL_DATABASE: database,
     SERVICE_MAIL: '',
     SERVICE_PASSWORD: '',
-    MONTHLY_REPOSITORY_ANALYSES: '3',
-    DAILY_REPOSITORY_ANALYSES: '2',
-    DAILY_ISSUE_ANALYSES: '2',
-    DAILY_CHAT_MESSAGES: '2',
+    OWNER_GITHUB_ID: String(OWNER_GITHUB_ID),
+    LIFETIME_REPOSITORY_ANALYSES: '1',
+    LIFETIME_ISSUE_ANALYSES: '3',
+    LIFETIME_CHAT_MESSAGES: '2',
     DAILY_TOTAL_CHAT_MESSAGES: '3',
+    USER_MAX_REPOSITORY_MB: '100',
+    USER_MAX_SOURCE_MB: '1',
   });
 
   // config.js가 환경 변수를 읽으므로 설정한 뒤에 불러온다.
@@ -124,8 +128,7 @@ export async function startEnvironment() {
   const { default: NotificationService } = await import('../services/notificationService.js');
   const { server, url } = await listen(app);
 
-  async function createUser(username = 'octocat') {
-    const githubId = Math.floor(Math.random() * 1e9);
+  async function createUser(username = 'octocat', githubId = nextGithubId++) {
     const { insertId } = await Database.query(
       'INSERT INTO users (github_user_id, username) VALUES (?, ?)',
       [githubId, username]
@@ -133,7 +136,7 @@ export async function startEnvironment() {
     const token = jwt.sign({ userId: insertId, githubId, username }, JWT_SECRET, {
       expiresIn: '5m',
     });
-    return { userId: insertId, token };
+    return { userId: insertId, githubId, token };
   }
 
   // 로그인한 사용자로 요청한다. 쿠키와 헤더는 options로 덮어쓴다.
@@ -162,7 +165,7 @@ export async function startEnvironment() {
   async function reset() {
     github.reset();
     flask.reset();
-    await admin.query('DELETE FROM users; DELETE FROM repositories;');
+    await admin.query('DELETE FROM users; DELETE FROM repositories; DELETE FROM usage_counts;');
   }
 
   async function stop() {

@@ -40,6 +40,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      OWNER_GITHUB_ID: ${OWNER_GITHUB_ID:-}
       MYSQL_HOST: mysql
       MYSQL_DATABASE: aissue
       MYSQL_USER: aissue

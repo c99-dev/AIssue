@@ -63,13 +63,13 @@ async function login({ code, state, expectedState }) {
   return { ...createSession(user), refreshToken, githubAccessToken };
 }
 
-// 화면에 줄 access token과 상단 메뉴에 보일 사용자 정보
-function createSession({ userId, username, avatarUrl }) {
+// 화면에 줄 access token과 사용자 정보. isOwner는 표시에만 쓰고 권한은 서버가 다시 확인한다.
+function createSession({ userId, username, avatarUrl, isOwner }) {
   return {
     accessToken: jwt.sign({ userId }, config.jwtSecret, {
       expiresIn: ACCESS_TOKEN_TTL,
     }),
-    user: { username, avatarUrl },
+    user: { username, avatarUrl, isOwner },
   };
 }
 

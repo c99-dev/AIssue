@@ -1,5 +1,6 @@
 import config from '../config.js';
 import UsageModel from '../models/Usage.js';
+import UserModel from '../models/User.js';
 import { AppError } from '../utils/errors.js';
 
 const LABELS = {
@@ -9,18 +10,15 @@ const LABELS = {
 };
 
 function assertWithinLimits(kind, usage) {
-  const limits = config.limits[kind];
-  const monthly = usage.isProPlan ? limits.monthlyPro : limits.monthlyFree;
-  const exceeded = (message) =>
-    new AppError(429, 'USAGE_LIMIT_EXCEEDED', message);
+  const { lifetime, daily } = config.limits[kind];
+  const exceeded = (message) => new AppError(429, 'USAGE_LIMIT_EXCEEDED', message);
 
-  if (monthly !== undefined && usage.monthly >= monthly) {
-    throw exceeded(`이번 달 ${LABELS[kind]} 한도(${monthly}회)를 모두 사용했습니다.`);
+  if (usage.lifetime >= lifetime) {
+    throw exceeded(
+      `${LABELS[kind]}은 계정마다 ${lifetime}번만 할 수 있습니다. 이미 모두 사용했습니다.`
+    );
   }
-  if (usage.daily >= limits.daily) {
-    throw exceeded(`오늘 ${LABELS[kind]} 한도(${limits.daily}회)를 모두 사용했습니다.`);
-  }
-  if (usage.total >= limits.total) {
+  if (usage.daily >= daily) {
     throw exceeded(
       `오늘 서비스 전체의 ${LABELS[kind]} 한도에 도달했습니다. 내일 다시 이용해주세요.`
     );
@@ -28,35 +26,37 @@ function assertWithinLimits(kind, usage) {
 }
 
 // AI를 부르기 전에 사용량을 먼저 올린다. 나중에 올리면 동시에 보낸 요청이 한도를 넘는다.
-async function reserve(userId, kind) {
-  await UsageModel.increase(userId, kind, (usage) =>
+async function reserve(user, kind) {
+  if (user.isOwner) return;
+  await UsageModel.increase(user.githubId, kind, (usage) =>
     assertWithinLimits(kind, usage)
   );
 }
 
-async function release(userId, kind, usedAt = new Date()) {
-  await UsageModel.decrease(userId, kind, usedAt);
+async function release(user, kind, usedAt = new Date()) {
+  if (user.isOwner) return;
+  await UsageModel.decrease(user.githubId, kind, usedAt);
 }
 
 // 작업이 실패하면 사용량을 돌려준다.
 async function consume(userId, kind, work) {
-  await reserve(userId, kind);
+  const user = await UserModel.getById(userId);
+  await reserve(user, kind);
   try {
     return await work();
   } catch (error) {
-    await release(userId, kind);
+    await release(user, kind);
     throw error;
   }
 }
 
-async function getSummary(userId) {
-  const { isProPlan, daily, monthly } = await UsageModel.findSummary(userId);
-  return Object.entries(config.limits).map(([kind, limits]) => ({
+// 종류마다 쓴 횟수와 평생 한도. 한도가 null이면 제한이 없다.
+async function getSummary(user) {
+  const used = await UsageModel.findLifetime(user.githubId);
+  return Object.entries(config.limits).map(([kind, { lifetime }]) => ({
     kind,
-    dailyUsed: daily[kind] ?? 0,
-    dailyLimit: limits.daily,
-    monthlyUsed: monthly[kind] ?? 0,
-    monthlyLimit: (isProPlan ? limits.monthlyPro : limits.monthlyFree) ?? null,
+    used: used[kind] ?? 0,
+    limit: user.isOwner ? null : lifetime,
   }));
 }
 

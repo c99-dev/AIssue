@@ -9,9 +9,6 @@ CREATE TABLE IF NOT EXISTS `users` (
   `email` VARCHAR(320) NULL,
   `refresh_token` CHAR(64) NULL COMMENT 'refresh token의 SHA-256 해시',
   `refresh_token_expires_at` TIMESTAMP NULL,
-  `is_pro_plan` BOOLEAN NOT NULL DEFAULT FALSE,
-  `pro_plan_activated_at` TIMESTAMP NULL COMMENT 'Pro 플랜 시작일 또는 마지막 갱신일',
-  `pro_plan_expires_at` TIMESTAMP NULL COMMENT 'Pro 플랜 만료일',
   `is_email_notification` BOOLEAN NOT NULL DEFAULT FALSE COMMENT '이메일 알림 전송 여부',
   `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -20,15 +17,15 @@ CREATE TABLE IF NOT EXISTS `users` (
   UNIQUE KEY `UK_users_refresh_token` (`refresh_token`)
 );
 
--- 날짜별로 세어 두면 월간 사용량을 초기화하는 작업이 따로 필요 없다.
-CREATE TABLE IF NOT EXISTS `ai_usage` (
-  `user_id` BIGINT NOT NULL,
-  `usage_date` DATE NOT NULL COMMENT 'UTC 기준',
+-- AI 사용 횟수. 계정을 지우고 다시 가입해도 평생 한도가 초기화되지 않게
+-- users와 연결하지 않고 GitHub 사용자 번호로 센다.
+CREATE TABLE IF NOT EXISTS `usage_counts` (
+  `github_user_id` BIGINT NOT NULL,
   `kind` ENUM('repository_analysis', 'issue_analysis', 'chat_message') NOT NULL,
+  `usage_date` DATE NOT NULL COMMENT 'UTC 기준. 서비스 전체의 하루 한도에 쓴다',
   `used_count` INT UNSIGNED NOT NULL DEFAULT 0,
-  PRIMARY KEY (`user_id`, `usage_date`, `kind`),
-  KEY `IX_ai_usage_date_kind` (`usage_date`, `kind`),
-  CONSTRAINT `FK_ai_usage_users` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`) ON DELETE CASCADE
+  PRIMARY KEY (`github_user_id`, `kind`, `usage_date`),
+  KEY `IX_usage_counts_date_kind` (`usage_date`, `kind`)
 );
 
 CREATE TABLE IF NOT EXISTS `licenses` (
@@ -46,13 +43,12 @@ CREATE TABLE IF NOT EXISTS `repositories` (
   `github_repo_id` BIGINT NOT NULL,
   `full_name` VARCHAR(255) NOT NULL,
   `description` TEXT NULL COMMENT '한국어로 옮긴 설명',
-  `description_original` TEXT NULL COMMENT '번역한 원문. 바뀌었을 때만 다시 번역한다',
+  `description_original` TEXT NULL COMMENT 'GitHub에 적힌 원문. 바뀌었을 때만 다시 번역한다',
   `html_url` VARCHAR(500) NOT NULL,
   `default_branch` VARCHAR(255) NOT NULL DEFAULT 'main',
   `license_spdx_id` VARCHAR(50) NULL,
   `license_filename` VARCHAR(255) NULL,
   `readme_filename` VARCHAR(255) NULL,
-  `readme_sha` CHAR(40) NULL COMMENT '요약한 README의 blob 해시. 바뀌었을 때만 다시 요약한다',
   `readme_summary_gpt` TEXT NULL,
   `star` INT UNSIGNED NOT NULL DEFAULT 0,
   `fork` INT UNSIGNED NOT NULL DEFAULT 0,

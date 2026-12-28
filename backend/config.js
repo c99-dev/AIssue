@@ -57,23 +57,31 @@ const config = {
     enabled: Boolean(env.SERVICE_MAIL && env.SERVICE_PASSWORD),
   },
 
-  // AI 호출 비용을 막는 한도. total은 모든 사용자를 합한 하루 한도다.
+  // 횟수와 저장소 크기 제한을 받지 않는 운영자의 GitHub 사용자 번호.
+  // 사용자 이름은 바꾸거나 다른 사람이 다시 만들 수 있어 쓰지 않는다.
+  ownerGithubId: integer('OWNER_GITHUB_ID', 0),
+
+  // AI 비용을 막는 한도. lifetime은 계정마다 평생, daily는 모든 사용자를 합한 하루 횟수다.
   limits: {
     repository_analysis: {
-      monthlyFree: integer('MONTHLY_REPOSITORY_ANALYSES', 3),
-      monthlyPro: integer('MONTHLY_REPOSITORY_ANALYSES_PRO', 30),
-      daily: integer('DAILY_REPOSITORY_ANALYSES', 3),
-      total: integer('DAILY_TOTAL_REPOSITORY_ANALYSES', 10),
+      lifetime: integer('LIFETIME_REPOSITORY_ANALYSES', 1),
+      daily: integer('DAILY_TOTAL_REPOSITORY_ANALYSES', 3),
     },
     issue_analysis: {
-      daily: integer('DAILY_ISSUE_ANALYSES', 10),
-      total: integer('DAILY_TOTAL_ISSUE_ANALYSES', 100),
+      lifetime: integer('LIFETIME_ISSUE_ANALYSES', 3),
+      daily: integer('DAILY_TOTAL_ISSUE_ANALYSES', 10),
     },
     chat_message: {
-      monthlyFree: integer('MONTHLY_CHAT_MESSAGES', 100),
-      daily: integer('DAILY_CHAT_MESSAGES', 30),
-      total: integer('DAILY_TOTAL_CHAT_MESSAGES', 300),
+      lifetime: integer('LIFETIME_CHAT_MESSAGES', 5),
+      daily: integer('DAILY_TOTAL_CHAT_MESSAGES', 20),
     },
+  },
+
+  // 운영자가 아닌 사용자가 분석할 수 있는 크기. 저장소는 GitHub이 알려 주는 전체 크기고,
+  // 코드는 비용이 드는 부분(테스트, 예제, 문서를 뺀 코드)의 크기다.
+  sizeLimits: {
+    repositoryMb: integer('USER_MAX_REPOSITORY_MB', 100),
+    sourceMb: integer('USER_MAX_SOURCE_MB', 1),
   },
 };
 

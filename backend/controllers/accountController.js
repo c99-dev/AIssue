@@ -1,14 +1,17 @@
+import config from '../config.js';
 import UserModel from '../models/User.js';
 import UsageService from '../services/usageService.js';
-import { notFound } from '../utils/errors.js';
 
-// 내 정보, 플랜, 이번 달과 오늘의 AI 사용량
+// 내 정보, AI 사용량, 분석할 수 있는 저장소 크기. 운영자는 크기 제한이 없어 null이다.
 async function getAccount(req, res) {
-  const user = await UserModel.findById(req.user.userId);
-  if (!user) throw notFound('사용자를 찾을 수 없습니다.', 'USER_NOT_FOUND');
+  const user = await UserModel.getById(req.user.userId);
   res.json({
     success: true,
-    data: { ...user, usage: await UsageService.getSummary(user.userId) },
+    data: {
+      ...user,
+      usage: await UsageService.getSummary(user),
+      sizeLimits: user.isOwner ? null : config.sizeLimits,
+    },
   });
 }
 
