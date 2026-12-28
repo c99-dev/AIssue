@@ -11,13 +11,21 @@
 - `/api/internal/`은 분석 서버가 결과를 알리는 경로라 `web`에서 404로 막고, Express에서도 토큰을 확인합니다.
 - `ai-server`는 작업 큐가 프로세스 안에 있어 worker 하나와 thread 여러 개로 실행합니다.
 
-## 자동 배포
+## 새 버전 배포
 
-`main`에 푸시하면 [ci.yml](../.github/workflows/ci.yml)이 세 폴더의 검사와 전체 실행 확인을 마친 뒤 커밋 해시를 태그로 이미지를 만들어 GHCR에 올리고, 서버에서 [deploy.sh](deploy.sh)를 실행합니다. 새 버전이 3분 안에 정상 응답하지 않으면 이전 버전으로 되돌립니다.
+`main`에 푸시하면 [ci.yml](../.github/workflows/ci.yml)이 세 폴더의 검사와 전체 실행 확인을 마친 뒤 커밋 해시를 태그로 이미지를 만들어 GHCR에 올립니다. 이미지가 만들어지면 서버에서 [deploy.sh](deploy.sh)를 직접 실행합니다.
+
+```bash
+sudo /opt/aissue/deploy.sh <40자리 커밋 해시>
+```
+
+새 버전이 3분 안에 정상 응답하지 않으면 이전 버전으로 되돌립니다.
 
 이미지는 공개되어 있어 서버가 로그인 없이 받습니다. 비밀값은 이미지에 넣지 않고 서버의 `.env`로만 줍니다.
 
-배포 단계는 저장소 변수 `DEPLOY_ENABLED`가 `true`일 때만 실행합니다. `production` 환경에 필요한 secret은 다음과 같습니다.
+### 자동 배포(지금은 사용하지 않음)
+
+CI에는 서버에서 `deploy.sh`까지 실행하는 단계도 있지만 꺼 두었습니다. 켜려면 아래 [서버 준비](#서버-준비)의 배포 계정을 만들고, `production` 환경에 다음 secret을 넣은 뒤 저장소 변수 `DEPLOY_ENABLED`를 `true`로 바꿉니다.
 
 | 이름 | 값 |
 |---|---|
@@ -29,7 +37,7 @@
 
 1. `/opt/aissue`에 `compose.yml`, `deploy.sh`를 두고 `.env.example`을 `.env`로 복사해 값을 채웁니다. `.env`는 `chmod 600`으로 관리자만 읽게 합니다.
 2. DNS A 레코드를 추가하고 `nginx.conf`의 80번 포트 부분을 먼저 설치해 certbot으로 인증서를 받은 다음, 443 부분까지 설치합니다. 적용하기 전에 항상 `nginx -t`로 검사합니다.
-3. 배포 계정 `aissue-deploy`의 `authorized_keys`에는 정해진 명령만 실행하는 키를 등록합니다.
+3. 자동 배포를 켤 때만 필요합니다. 배포 계정 `aissue-deploy`의 `authorized_keys`에는 정해진 명령만 실행하는 키를 등록합니다.
 
    ```text
    restrict,command="sudo /opt/aissue/deploy.sh \"$SSH_ORIGINAL_COMMAND\"" ssh-ed25519 ...
@@ -37,7 +45,7 @@
 
    계정을 `docker` 그룹에 넣으면 root와 같은 권한이 생기므로, sudo로 `deploy.sh` 하나만 허용합니다. `/opt/aissue`와 `deploy.sh`는 root만 고칠 수 있어야 합니다.
 
-`compose.yml`, `deploy.sh`, `nginx.conf`는 자동 배포로 바뀌지 않습니다. 고쳤다면 서버에 직접 반영합니다.
+`compose.yml`, `deploy.sh`, `nginx.conf`는 `deploy.sh`를 실행해도 바뀌지 않습니다. 고쳤다면 서버에 직접 반영합니다.
 
 ## 운영
 
