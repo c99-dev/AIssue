@@ -39,6 +39,17 @@
 
 `compose.yml`, `deploy.sh`, `nginx.conf`는 자동 배포로 바뀌지 않습니다. 고쳤다면 서버에 직접 반영합니다.
 
+## 운영
+
+`.env`의 `OWNER_GITHUB_ID`에 운영자의 GitHub 사용자 번호를 적으면 그 계정만 횟수와 저장소 크기 제한 없이 쓸 수 있습니다. 번호는 `https://api.github.com/users/<이름>`의 `id`입니다.
+
+사용자의 평생 횟수를 초기화하려면 서버에서 실행합니다.
+
+```bash
+cd /opt/aissue
+sudo env TAG=$(cat current-tag) docker compose exec backend npm run usage:reset -- <GitHub 사용자 이름>
+```
+
 ## 되돌리기와 백업
 
 ```bash
@@ -47,7 +58,7 @@ sudo /opt/aissue/deploy.sh <커밋 해시>
 
 # 데이터베이스 백업
 cd /opt/aissue
-TAG=$(cat current-tag) docker compose exec -T mysql \
+sudo env TAG=$(cat current-tag) docker compose exec -T mysql \
   sh -c 'mysqldump --no-tablespaces -u aissue -p"$MYSQL_PASSWORD" aissue' > backup.sql
 ```
 
