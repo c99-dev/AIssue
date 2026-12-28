@@ -1,35 +1,31 @@
 import logging
+
 from flask import Flask
+
+from .api import register_api
+from .container import Services, build_services
 from .core.config import Config
-from .api import api_bp
+from .core.security import require_internal_token
 
 
-def create_app(config_class=Config):
+def create_app(config: Config | None = None, services: Services | None = None) -> Flask:
+    config = config or Config.from_env()
+    logging.basicConfig(
+        level=config.log_level,
+        format="%(asctime)s %(levelname)s %(name)s - %(message)s",
+    )
+
     app = Flask(__name__)
-    app.config.from_object(config_class)
+    app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024
+    require_internal_token(app, config)
 
-    # 로깅 설정
-    stream_handler = logging.StreamHandler()
-    stream_handler.setLevel(getattr(logging, Config.LOG_LEVEL.upper(), logging.INFO))
-    stream_handler.setFormatter(logging.Formatter(Config.LOG_FORMAT))
+    services = services or build_services(config)
+    app.extensions["services"] = services
+    register_api(app, config)
 
-    app.logger.handlers.clear()
-    app.logger.addHandler(stream_handler)
-    app.logger.setLevel(getattr(logging, Config.LOG_LEVEL.upper(), logging.INFO))
+    @app.get("/healthz")
+    def healthz():
+        return {"status": "ok", "ai_configured": services.gemini.is_configured}
 
-    app.logger.info("Flask 애플리케이션이 생성되고 구성되었습니다.")
-
-    # API Blueprint 등록
-    app.register_blueprint(api_bp, url_prefix="/")
-
-    @app.route("/")
-    def home():
-        app.logger.info("루트 경로 요청됨")
-        return {
-            "service": "AIssue Repository RAG 분석 서비스",
-            "version": Config.API_VERSION,
-            "status": "running",
-            "swagger_docs": "/docs/",
-        }
-
+    services.indexing.resume()
     return app
