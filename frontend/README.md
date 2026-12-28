@@ -23,7 +23,7 @@ npm run build
 
 | 폴더 | 내용 |
 |---|---|
-| `src/pages` | 경로마다 하나씩 있는 화면. 로그인 뒤의 화면은 필요할 때 내려받습니다. |
+| `src/pages` | 경로마다 하나씩 있는 화면. 첫 화면에서 쓰지 않는 화면은 필요할 때 내려받습니다. |
 | `src/components` | 화면 조각. `layout`(틀과 메뉴), `repository`, `issue`, `usage`, `ui`(버튼 같은 기본 요소)로 나눕니다. |
 | `src/contexts` | 여러 화면이 함께 쓰는 로그인 상태, 알림, 테마 |
 | `src/hooks` | context 사용, 데이터 조회, 입력 지연 |
