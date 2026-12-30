@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from app.clients.gemini_conversation import Conversation, Tool, ToolCall
 from app.generation.code_tools import CodeTools
 from app.source.code_snapshot import CodeSnapshot
-from app.source.syntax import GRAMMARS, find_error_line
+from app.source.syntax import GRAMMARS, find_error_line, find_missing_imports
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +95,7 @@ def settle_changes(
             return []
         try:
             applied = apply_changes(snapshot, changes)
+            _require_imports(snapshot, applied)
         except ChangeError as error:
             logger.info("%s: 수정안 적용 실패. %s", snapshot.repository.key, error)
             if attempt == MAX_FIXES:
@@ -131,6 +132,17 @@ def apply_changes(snapshot: CodeSnapshot, changes: object) -> list[FileChange]:
         except ChangeError as error:
             raise ChangeError(f"{number}번째 수정({path}): {error}") from None
     return [_compare(snapshot, path, after) for path, after in edited.items()]
+
+
+def _require_imports(snapshot: CodeSnapshot, changes: list[FileChange]) -> None:
+    """문법은 맞지만 실행하면 바로 실패하는 수정을 거른다."""
+    for change in changes:
+        before = snapshot.text_of(change.path) or ""
+        if missing := find_missing_imports(change.path, before, change.text):
+            raise ChangeError(
+                f"{change.path}: {', '.join(missing)}을(를) 쓰지만 이 파일에서 import하지 "
+                "않습니다. import를 더하는 수정도 함께 내세요."
+            )
 
 
 def _read(number: int, change: object) -> tuple[str, str, str]:

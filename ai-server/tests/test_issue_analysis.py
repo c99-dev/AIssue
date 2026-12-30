@@ -291,6 +291,18 @@ def test_적용할_수_없는_수정안은_이유를_알려_고치게_한다(ana
     assert "return user.check(password)" in conversation.results[0]
 
 
+def test_import를_빠뜨린_수정안은_다시_내게_한다(analyze, gemini):
+    missing = {**FIX, "new_code": "    return hmac.compare_digest(user, password)"}
+    whole = {**missing, "old_code": "", "path": "src/auth/digest.py"}
+    whole["new_code"] = "import hmac\n\nx = hmac.compare_digest\n"
+    events = analyze(
+        [[submit(changes=[missing])], [("fix_changes", {"changes": [whole]})], review()]
+    )
+
+    assert events[-1]["analysis"]["changes"][0]["path"] == "src/auth/digest.py"
+    assert "hmac" in gemini.conversations[0].results[0]
+
+
 @pytest.mark.parametrize("answer", [[], [("fix_changes", {"changes": [BROKEN]})]])
 def test_끝내_적용하지_못한_수정안은_빼고_설명만_돌려준다(analyze, answer):
     events = analyze([[submit(changes=[BROKEN])], *[answer] * MAX_FIXES])

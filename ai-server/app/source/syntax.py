@@ -1,6 +1,7 @@
 """언어별 문법"""
 
 import ast
+import builtins
 import re
 import warnings
 from collections.abc import Callable
@@ -89,6 +90,51 @@ def find_names(path: str, text: str) -> set[str]:
             if not _is_member(node, index)
         ]
     return names
+
+
+def find_missing_imports(path: str, before: str, after: str) -> list[str]:
+    """고친 코드가 새로 쓰면서 정의하거나 import하지 않은 이름.
+
+    Python과 Go만 확인한다. 다른 언어는 정의 없이 쓰는 이름(JavaScript의 Math, Java의
+    같은 패키지 클래스)이 많아 구분할 수 없다.
+    """
+    find = {".py": _undefined_in_python, ".go": _undefined_in_go}.get(
+        PurePosixPath(path).suffix.lower()
+    )
+    return sorted(find(after) - find(before)) if find else []
+
+
+def _undefined_in_python(text: str) -> set[str]:
+    """범위는 따지지 않는다. 파일 어디에서든 정의했으면 있는 이름으로 본다."""
+    try:
+        with warnings.catch_warnings(action="ignore"):
+            nodes = list(ast.walk(ast.parse(text)))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return set()
+    used, defined = set(), {*dir(builtins), "__file__", "__path__", "__class__"}
+    for node in nodes:
+        if isinstance(node, ast.alias):
+            if node.name == "*":
+                return set()
+            defined.add(node.asname or node.name.partition(".")[0])
+        elif isinstance(node, ast.Name):
+            (used if isinstance(node.ctx, ast.Load) else defined).add(node.id)
+        elif isinstance(node, ast.arg):
+            defined.add(node.arg)
+        else:
+            # 함수, 클래스, except, match, 타입 변수가 정한 이름
+            defined.update({getattr(node, "name", None), getattr(node, "rest", None)})
+    return used - defined
+
+
+def _undefined_in_go(text: str) -> set[str]:
+    """`패키지.공개이름`으로만 쓰인 이름. 변수라면 정의한 곳이 점 없이 나온다."""
+    text = re.sub(r"(?<!:)//.*", "", text)
+    return {
+        name
+        for name in set(re.findall(r"(?<![\w.\"/])([a-z]\w*)\.[A-Z]", text))
+        if not re.search(rf"(?<![\w.]){name}(?![\w.])|[\"/]{name}\b", text)
+    }
 
 
 def _is_member(node: Node, index: int) -> bool:

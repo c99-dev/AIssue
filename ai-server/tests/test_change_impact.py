@@ -7,7 +7,7 @@ from app.generation.code_changes import apply_changes
 from app.search.code_search import CodeSearch
 from app.source.code_snapshot import CodeSnapshot
 from app.source.code_splitter import CodeSplitter
-from app.source.syntax import find_names
+from app.source.syntax import find_missing_imports, find_names
 
 CODE = {
     "src/metadata.py": (
@@ -157,3 +157,26 @@ def test_이름을_정의한_줄을_알아본다(line, name):
 )
 def test_이름만_고르고_속성과_글자와_주석은_뺀다(path, code, names):
     assert find_names(path, code) - {"Builder"} == names
+
+
+@pytest.mark.parametrize(
+    ("path", "after", "missing"),
+    [
+        ("a.py", "x = os.path.sep\n", ["os"]),
+        ("a.py", "import os\n\nx = os.path.sep\n", []),
+        ("a.py", "def f(node):\n    return node.name\n", []),
+        ("a.py", "x = str.join\n", []),
+        ("a.py", "from os import *\n\nx = path.sep\n", []),
+        ("a.py", "import os.path as p\n\nx = p.sep\n", []),
+        ("a.py", "try:\n    x = 1\nexcept OSError as e:\n    e.errno\n", []),
+        ("a.go", 'package a\n\nvar x = strings.ToLower("A")\n', ["strings"]),
+        ("a.go", 'package a\n\nimport "strings"\n\nvar x = strings.Title\n', []),
+        ("a.go", 'package a\n\nimport "gopkg.in/yaml.v3"\n\nvar x = yaml.Node\n', []),
+        ("a.go", "package a\n\nfunc f(c *Context) { c.JSON(1) }\n", []),
+        ("a.js", "const x = Math.max(1, 2);\n", []),
+    ],
+)
+def test_import하지_않고_쓴_모듈을_찾는다(path, after, missing):
+    assert find_missing_imports(path, "", after) == missing
+    # 원래 있던 코드는 문제로 보지 않는다.
+    assert find_missing_imports(path, after, after) == []
