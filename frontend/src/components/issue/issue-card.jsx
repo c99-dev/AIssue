@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { formatDate } from '../../lib/format';
+import InlineCode from '../inline-code';
 import { Badge } from '../ui/badge';
 import { Card } from '../ui/card';
 import { IssueLabels, IssueStateBadge } from './issue-labels';
@@ -24,7 +25,7 @@ export default function IssueCard({ issue, onTogglePin }) {
               to={`/repositories/${repoFullName}/issues/${githubIssueNumber}`}
               className="hover:text-link"
             >
-              {issue.title}
+              <InlineCode>{issue.title}</InlineCode>
             </Link>
           </h3>
         </div>

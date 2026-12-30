@@ -52,7 +52,7 @@ it('수정안이 없으면 이유를 알린다', () => {
   cleanup();
 
   show({ changeStatus: 'none' });
-  expect(screen.getByText(/확신하지 못해/)).toBeTruthy();
+  expect(screen.getByText(/수정안이 없습니다/)).toBeTruthy();
   cleanup();
 
   show({ changeStatus: 'failed' });

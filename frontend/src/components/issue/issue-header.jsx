@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import ExternalLink from '../external-link';
+import InlineCode from '../inline-code';
 import { Button } from '../ui/button';
 import { IssueStateBadge } from './issue-labels';
 
@@ -22,7 +23,7 @@ export default function IssueHeader({
       </Button>
       <div className="min-w-0 flex-1 space-y-2 pt-1.5">
         <h1 className="text-xl font-bold text-balance break-words">
-          {issue.title}
+          <InlineCode>{issue.title}</InlineCode>
         </h1>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
           <IssueStateBadge state={issue.state} />

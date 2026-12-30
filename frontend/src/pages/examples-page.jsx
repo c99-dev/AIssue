@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Sparkles } from 'lucide-react';
+import InlineCode from '../components/inline-code';
 import PageHeader from '../components/page-header';
 import { EmptyState, ErrorMessage, Loading } from '../components/state-message';
 import { Card } from '../components/ui/card';
@@ -43,9 +44,11 @@ function ExampleCard({ example }) {
         <p className="text-sm text-muted-foreground">
           {example.repoFullName} #{example.githubIssueNumber}
         </p>
-        <h2 className="text-lg font-semibold break-words">{example.title}</h2>
+        <h2 className="text-lg font-semibold break-words">
+          <InlineCode>{example.title}</InlineCode>
+        </h2>
         <p className="line-clamp-3 text-sm text-muted-foreground">
-          {example.summary}
+          <InlineCode>{example.summary}</InlineCode>
         </p>
         <p className="flex items-center justify-between text-sm">
           <span className="text-muted-foreground">

@@ -4,6 +4,7 @@ import { MessageSquare, SearchX } from 'lucide-react';
 import { usePages } from '../../hooks/use-pages';
 import { formatDate } from '../../lib/format';
 import repositoryService from '../../services/repository-service';
+import InlineCode from '../inline-code';
 import { IssueLabels } from '../issue/issue-labels';
 import PagedList from '../paged-list';
 import { EmptyState } from '../state-message';
@@ -64,7 +65,7 @@ export default function AvailableIssues({ owner, name }) {
                 to={`/repositories/${owner}/${name}/issues/${issue.number}`}
                 className="hover:text-link"
               >
-                {issue.title}
+                <InlineCode>{issue.title}</InlineCode>
               </Link>
             </h3>
             <IssueLabels labels={issue.labels} />

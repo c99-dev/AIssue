@@ -1,5 +1,6 @@
 import { MessageSquare } from 'lucide-react';
 import ExternalLink from '../external-link';
+import InlineCode from '../inline-code';
 import { ContributionSummary } from '../issue/contribution';
 import { IssueLabels, IssueStateBadge } from '../issue/issue-labels';
 import StepList from '../issue/step-list';
@@ -40,7 +41,9 @@ export function CausePanel() {
       </div>
       <div className="p-4 md:p-6">
         <h4 className="mb-2 text-sm font-semibold">원인</h4>
-        <Prose>{EXAMPLE_ISSUE.cause}</Prose>
+        <p className="text-sm leading-relaxed">
+          <InlineCode>{EXAMPLE_ISSUE.cause}</InlineCode>
+        </p>
       </div>
     </Card>
   );
@@ -87,7 +90,9 @@ export function QuestionPanel() {
       </p>
       <div className="max-w-[92%] space-y-3 self-start rounded-lg bg-card p-4">
         {answer.map((paragraph) => (
-          <Prose key={paragraph}>{paragraph}</Prose>
+          <p key={paragraph} className="text-sm leading-relaxed">
+            <InlineCode>{paragraph}</InlineCode>
+          </p>
         ))}
         <div className="border-t pt-3 text-xs">
           <p className="mb-1 font-medium">참고한 코드</p>
@@ -134,20 +139,5 @@ export function AvailableIssuesPanel() {
         )}
       </ul>
     </Card>
-  );
-}
-
-// 문장 속의 `코드`만 코드 모양으로 바꾼다.
-function Prose({ children }) {
-  return (
-    <div className="markdown">
-      <p>
-        {children
-          .split('`')
-          .map((text, index) =>
-            index % 2 === 1 ? <code key={index}>{text}</code> : text,
-          )}
-      </p>
-    </div>
   );
 }
