@@ -2,7 +2,10 @@ import re
 
 import pytest
 
-from evaluation import run_pr_tests
+from app.core.repository import RepositoryRef
+from app.generation.code_changes import apply_changes
+from app.source.code_snapshot import CodeSnapshot
+from evaluation import evaluate_review, run_pr_tests
 from evaluation.build_dataset import is_source, to_case
 from evaluation.judging import changed_lines, judge, summarize
 
@@ -135,10 +138,10 @@ def test_수정안을_하나씩_원본에_적용해_테스트한다():
         applied.remove(patch) if reverse else applied.append(patch)
 
     passed = run_pr_tests.judge(
-        apply, lambda: applied == ["PR"], {"pull_request": "PR", "ai": "AI"}
+        apply, lambda: applied == ["PR"], {"pull_request": "PR", "draft": "AI"}
     )
 
-    assert passed == {"before": False, "pull_request": True, "ai": False}
+    assert passed == {"before": False, "pull_request": True, "draft": False}
     assert applied == []
 
 
@@ -152,15 +155,44 @@ def test_PR의_수정으로만_통과하는_문항을_채점한다(before, pull_
 
 
 def test_수정안을_내지_않은_문항은_통과하지_못한_것으로_센다():
-    fixed = {"before": False, "pull_request": True, "ai": True}
+    failed = {"before": False, "pull_request": True}
+    fixed = {**failed, "draft": False, "reviewed": True}
     results = {
         "a": {"status": "valid", "passed": fixed},
-        "b": {"status": "valid", "passed": {"before": False, "pull_request": True}},
+        "b": {"status": "valid", "passed": failed},
         "c": {"status": "no_tests"},
     }
 
     assert run_pr_tests.summarize(results) == {
-        "cases": 3, "valid": 2, "ai_proposed": 1, "ai_passed": 1,
+        "cases": 3, "valid": 2, "draft_proposed": 1, "draft_passed": 0,
+        "reviewed_proposed": 1, "reviewed_passed": 1,
+    }  # fmt: skip
+
+
+def test_저장한_diff를_되돌리면_같은_수정이_된다():
+    code = {"a.py": "\n".join(f"v{number} = {number}" for number in range(30))}
+    snapshot = CodeSnapshot(RepositoryRef("a", "b"), "c" * 40, code, {}, [])
+    edits = [("a.py", "v2 = 2", "v2 = 3"), ("a.py", "v29 = 29", "v29 = 0")]
+    changes = [
+        dict(zip(("path", "old_code", "new_code"), edit, strict=True))
+        for edit in [*edits, ("b.py", "", "x = 1\n")]
+    ]
+    draft = apply_changes(snapshot, changes)
+
+    diffs = {change.path: change.diff for change in draft}
+
+    assert apply_changes(snapshot, evaluate_review.to_changes(diffs)) == draft
+
+
+def test_점검_결과를_요약한다():
+    results = {
+        name: {"status": status, "cost_usd": cost, "seconds": 10}
+        for name, status, cost in (("a", "kept", 0.01), ("b", "revised", 0.02))
+    }
+
+    assert evaluate_review.summarize(results) == {
+        "cases": 2, "kept": 1, "revised": 1, "dropped": 0,
+        "cost_usd": 0.015, "seconds": 10,
     }  # fmt: skip
 
 

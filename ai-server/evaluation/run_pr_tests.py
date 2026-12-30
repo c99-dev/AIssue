@@ -5,8 +5,9 @@
 받은 저장소의 코드와 AI가 쓴 코드를 실행하므로 비밀값이 없는 곳에서만 돌린다.
 (.github/workflows/evaluate.yml)
 
-문항마다 PR이 바꾼 테스트만 넣고 세 번 실행한다. 고치지 않으면 실패하고 PR의 수정으로는
+문항마다 PR이 바꾼 테스트만 넣고 수정을 바꿔 가며 실행한다. 고치지 않으면 실패하고 PR의 수정으로는
 통과하는 문항만 채점한다. 나머지는 테스트가 없거나 이 환경에서 확인할 수 없는 문항이다.
+점검하기 전의 초안(draft)과 점검한 수정안(reviewed)을 나눠 채점한다.
 """
 
 import json
@@ -25,6 +26,7 @@ from evaluation.cases import Case, checkout, load_cases, select
 
 RESULTS = Path(__file__).with_name("pr_test_results.json")
 ANALYSES = Path(__file__).with_name("analysis_results.json")
+REVIEWS = Path(__file__).with_name("review_results.json")
 TIMEOUT_SECONDS = 600
 
 
@@ -122,7 +124,7 @@ def is_valid(passed: dict[str, bool]) -> bool:
     return not passed["before"] and passed["pull_request"]
 
 
-def run_case(case: Case, cache: Path, ai_changes: dict[str, str] | None) -> dict:
+def run_case(case: Case, cache: Path, proposals: dict[str, dict[str, str]]) -> dict:
     runner = RUNNERS[case.repository]
     pattern = re.compile(runner.test_path)
     patch = _fetch_patch(case)
@@ -149,10 +151,11 @@ def run_case(case: Case, cache: Path, ai_changes: dict[str, str] | None) -> dict
         )
         fixes = {"pull_request": "".join(patches[path] for path in case.files)}
         # AI가 함께 고친 테스트는 PR의 테스트로 채점해야 하므로 뺀다.
-        if ai_fix := "".join(
-            diff for path, diff in (ai_changes or {}).items() if path not in tests
-        ):
-            fixes["ai"] = ai_fix
+        for name, changes in proposals.items():
+            if fix := "".join(
+                diff for path, diff in changes.items() if path not in tests
+            ):
+                fixes[name] = fix
         passed = judge(workspace.apply, lambda: workspace.run(command), fixes)
     return {"status": "valid" if is_valid(passed) else "invalid", "passed": passed}
 
@@ -162,9 +165,22 @@ def summarize(results: dict[str, dict]) -> dict:
     return {
         "cases": len(results),
         "valid": len(valid),
-        "ai_proposed": sum("ai" in passed for passed in valid),
-        "ai_passed": sum(passed.get("ai", False) for passed in valid),
+        **{
+            f"{name}_{result}": count
+            for name in ("draft", "reviewed")
+            for result, count in (
+                ("proposed", sum(name in passed for passed in valid)),
+                ("passed", sum(passed.get(name, False) for passed in valid)),
+            )
+        },
     }
+
+
+def load_results(path: Path) -> dict[str, dict]:
+    """평가 도구가 저장한 문항별 결과. 아직 재지 않았으면 비어 있다."""
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8"))["results"]
 
 
 def _fetch_patch(case: Case) -> str | None:
@@ -183,11 +199,7 @@ def main() -> None:
     cache = Config.from_env().data_dir / "evaluation"
     cache.mkdir(parents=True, exist_ok=True)
     # 분석 결과가 없으면 채점할 수 있는 문항인지만 확인한다.
-    analyses = (
-        json.loads(ANALYSES.read_text(encoding="utf-8"))["results"]
-        if ANALYSES.exists()
-        else {}
-    )
+    proposals = {"draft": load_results(ANALYSES), "reviewed": load_results(REVIEWS)}
     by_repository = defaultdict(list)
     for case in select(load_cases(cache, "small", with_issues=False)):
         by_repository[case.repository].append(case)
@@ -196,7 +208,11 @@ def main() -> None:
         # 같은 저장소의 테스트는 같은 포트를 쓸 수 있어 하나씩 실행한다.
         results = {}
         for case in cases:
-            changes = analyses.get(case.id, {}).get("changes")
+            changes = {
+                name: items[case.id]["changes"]
+                for name, items in proposals.items()
+                if case.id in items
+            }
             results[case.id] = run_case(case, cache, changes)
             print(case.id, results[case.id], flush=True)
         return results
