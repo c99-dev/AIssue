@@ -1,6 +1,6 @@
 import githubClient from '../clients/githubClient.js';
 import licenseModel from '../models/licenseModel.js';
-import { checkPolicy } from './contribution.js';
+import { checkRepository } from './contribution.js';
 import policyService from './policyService.js';
 import userService from './userService.js';
 
@@ -14,7 +14,7 @@ async function getRepository({ userId, owner, name, githubAccessToken }) {
     policyService.getPolicy(user, repository.fullName, githubAccessToken),
     licenseModel.findBySpdxId(repository.licenseSpdxId),
   ]);
-  return { ...repository, license, policy: checkPolicy(policy) };
+  return { ...repository, license, checks: checkRepository(repository, policy) };
 }
 
 const getAvailableIssues = ({ owner, name, githubAccessToken, ...filter }) =>

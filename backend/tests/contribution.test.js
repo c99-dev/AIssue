@@ -14,7 +14,12 @@ const pull = (state, overrides = {}) => ({
 
 function judge({ repository, issue, pullRequests = [], policy } = {}) {
   const { level, checks } = judgeContribution({
-    repository: { isArchived: false, ...repository },
+    repository: {
+      isArchived: false,
+      acceptsPullRequests: true,
+      isPullRequestLimited: false,
+      ...repository,
+    },
     issue: { state: 'open', assignees: [], ...issue },
     pullRequests,
     policy: { level: 'unspecified', summary: '', quote: null, documents: [], ...policy },
@@ -30,6 +35,7 @@ describe('기여 판단', () => {
       'state',
       'pullRequests',
       'assignees',
+      'submission',
       'aiPolicy',
     ]);
   });
@@ -57,6 +63,14 @@ describe('기여 판단', () => {
     });
     assert.equal(result.level, 'ok');
     assert.deepEqual(result.pullRequests.links.map((link) => link.label), ['#9 수정', '#7 수정']);
+  });
+
+  test('PR을 받지 않거나 협력자만 열 수 있으면 알린다', () => {
+    const closed = judge({ repository: { acceptsPullRequests: false } });
+    assert.equal(closed.submission.level, 'blocked');
+    const limited = judge({ repository: { isPullRequestLimited: true } });
+    assert.equal(limited.level, 'caution');
+    assert.match(limited.submission.message, /협력자만/);
   });
 
   test('AI 사용 규칙은 원문과 함께 알린다', () => {

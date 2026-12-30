@@ -16,6 +16,19 @@ function checkState(repository, issue) {
   return { level: 'ok', message: '열려 있습니다.' };
 }
 
+function checkSubmission({ acceptsPullRequests, isPullRequestLimited }) {
+  if (!acceptsPullRequests) {
+    return { level: 'blocked', message: '이 저장소는 PR을 받지 않습니다.' };
+  }
+  if (isPullRequestLimited) {
+    return {
+      level: 'caution',
+      message: '협력자만 PR을 열 수 있습니다. 고칠 방법을 이슈에 댓글로 먼저 제안하세요.',
+    };
+  }
+  return { level: 'ok', message: '누구나 PR을 열 수 있습니다.' };
+}
+
 function checkPullRequests(pullRequests) {
   const fixes = pullRequests.filter((pull) => pull.isFix);
   const merged = fixes.filter((pull) => pull.state === 'merged');
@@ -68,7 +81,7 @@ const POLICY_CHECKS = {
   },
 };
 
-export function checkPolicy(policy) {
+function checkPolicy(policy) {
   const { level, message } = POLICY_CHECKS[policy.level];
   return {
     kind: 'aiPolicy',
@@ -79,13 +92,23 @@ export function checkPolicy(policy) {
   };
 }
 
+const withDefaults = (checks) =>
+  checks.map((check) => ({ quote: null, links: [], ...check }));
+
+// 이슈와 관계없이 저장소에 정해진 조건
+export const checkRepository = (repository, policy) =>
+  withDefaults([
+    { kind: 'submission', ...checkSubmission(repository) },
+    checkPolicy(policy),
+  ]);
+
 export function judgeContribution({ repository, issue, pullRequests, policy }) {
-  const checks = [
+  const checks = withDefaults([
     { kind: 'state', ...checkState(repository, issue) },
     { kind: 'pullRequests', ...checkPullRequests(pullRequests) },
     { kind: 'assignees', ...checkAssignees(issue.assignees) },
-    checkPolicy(policy),
-  ].map((check) => ({ quote: null, links: [], ...check }));
+    ...checkRepository(repository, policy),
+  ]);
   const level = LEVELS.find((item) => checks.some((check) => check.level === item));
   return { level, checks };
 }

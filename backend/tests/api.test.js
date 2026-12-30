@@ -61,6 +61,8 @@ function mockGithub({ repository, issue, files = {}, communityFiles = null, erro
     diskUsage: 10 * 1024,
     stargazerCount: 70000,
     licenseInfo: { spdxId: 'MIT' },
+    hasPullRequestsEnabled: true,
+    pullRequestCreationPolicy: 'ALL',
     ...repository,
   };
   const folder = (paths) => ({
@@ -433,11 +435,14 @@ describe('이슈 열기', () => {
 
 test('저장소에서 고를 수 있는 이슈를 보여 준다', async () => {
   const user = await env.createUser();
-  mockGithub();
+  mockGithub({ repository: { pullRequestCreationPolicy: 'COLLABORATORS_ONLY' } });
 
   const { data } = await env.call('GET', '/repositories/pallets/flask', { user });
   assert.equal(data.data.license.name, 'MIT License');
-  assert.equal(data.data.policy.level, 'ok');
+  assert.deepEqual(
+    data.data.checks.map(({ kind, level }) => [kind, level]),
+    [['submission', 'caution'], ['aiPolicy', 'ok']]
+  );
   assert.deepEqual(
     data.data.languages.map((item) => [item.name, item.percentage]),
     [['Python', 90], ['HTML', 10]]

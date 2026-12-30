@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Star } from 'lucide-react';
 import ExternalLink from '../components/external-link';
-import { ContributionPolicy } from '../components/issue/contribution';
+import { ContributionChecks } from '../components/issue/contribution';
 import AvailableIssues from '../components/repository/available-issues';
 import LanguageChart from '../components/repository/language-chart';
 import LicenseInfo from '../components/repository/license-info';
@@ -52,7 +52,7 @@ export default function RepositoryPage() {
       </div>
 
       <Card className="p-4 md:p-6">
-        <ContributionPolicy check={repository.policy} />
+        <ContributionChecks checks={repository.checks} />
       </Card>
 
       <div className="grid items-start gap-8 md:grid-cols-[1fr_18rem]">

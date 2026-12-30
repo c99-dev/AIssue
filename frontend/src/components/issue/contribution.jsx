@@ -24,6 +24,7 @@ const KINDS = {
   state: '이슈 상태',
   pullRequests: '관련 PR',
   assignees: '담당자',
+  submission: 'PR 제출',
   aiPolicy: 'AI 사용 규칙',
 };
 
@@ -41,11 +42,9 @@ export default function Contribution({ contribution, note }) {
         <LevelIcon level={level} className="mt-0.5 h-5 w-5" />
         {LEVELS[level].title}
       </h2>
-      <ul className="mt-4 space-y-3">
-        {checks.map((check) => (
-          <ContributionCheck key={check.kind} check={check} />
-        ))}
-      </ul>
+      <div className="mt-4">
+        <ContributionChecks checks={checks} />
+      </div>
       {note && <p className="mt-4 text-xs text-muted-foreground">{note}</p>}
     </Card>
   );
@@ -81,11 +80,12 @@ function ContributionCheck({ check: { kind, level, message, quote, links } }) {
   );
 }
 
-// 저장소 화면에서는 이슈와 관계없는 규칙만 알린다.
-export function ContributionPolicy({ check }) {
+export function ContributionChecks({ checks }) {
   return (
-    <ul>
-      <ContributionCheck check={check} />
+    <ul className="space-y-3">
+      {checks.map((check) => (
+        <ContributionCheck key={check.kind} check={check} />
+      ))}
     </ul>
   );
 }

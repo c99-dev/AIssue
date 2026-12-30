@@ -9,7 +9,7 @@ const BEGINNER_LABELS = '"good first issue","good-first-issue","help wanted"';
 
 const REPOSITORY_FIELDS = `
   databaseId nameWithOwner description url isPrivate isArchived isDisabled diskUsage
-  stargazerCount licenseInfo { spdxId }`;
+  stargazerCount licenseInfo { spdxId } hasPullRequestsEnabled pullRequestCreationPolicy`;
 const LABEL_FIELDS = 'labels(first: 20) { nodes { name color } }';
 const PULL_REQUEST_FIELDS = `
   __typename ... on PullRequest {
@@ -29,6 +29,8 @@ function toRepository(data) {
     isPrivate: data.isPrivate,
     isArchived: data.isArchived,
     isDisabled: data.isDisabled,
+    acceptsPullRequests: data.hasPullRequestsEnabled,
+    isPullRequestLimited: data.pullRequestCreationPolicy === 'COLLABORATORS_ONLY',
   };
 }
 
