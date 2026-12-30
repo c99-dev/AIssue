@@ -1,0 +1,135 @@
+{
+  "measured_at": "2026-12-31",
+  "llm_model": "gemini-3.5-flash-lite",
+  "thinking_level": "high",
+  "summary": {
+    "cases": 12,
+    "kept": 6,
+    "revised": 6,
+    "dropped": 0,
+    "cost_usd": 0.01609,
+    "seconds": 14.4
+  },
+  "results": {
+    "pallets/click#2110": {
+      "status": "revised",
+      "problem": "수정안은 독스트링 위치 위에 코드를 배치하여 독스트링 규칙을 위반하며, 사용자가 `color`를 지정하지 않은 기본 호출(`runner.invoke(cli)`)에서도 기본값 `False`가 `extra`에 들어가 `cli.main(color=False)`가 호출되므로 기존에 `Context.color`가 `None`이던 동작이 깨집니다.",
+      "changes": {
+        "src/click/testing.py": "--- a/src/click/testing.py\n+++ b/src/click/testing.py\n@@ -630,9 +630,13 @@\n         input: str | bytes | t.IO[t.Any] | None = None,\n         env: cabc.Mapping[str, str | None] | None = None,\n         catch_exceptions: bool | None = None,\n-        color: bool = False,\n+        color: bool | None = None,\n         **extra: t.Any,\n     ) -> Result:\n+        if color is not None:\n+            extra.setdefault(\"color\", color)\n+        else:\n+            color = False\n         \"\"\"Invokes a command in an isolated environment.  The arguments are\n         forwarded directly to the command line script, the `extra` keyword\n         arguments are passed to the :meth:`~clickpkg.Command.main` function of\n"
+      },
+      "calls": 3,
+      "cost_usd": 0.024781,
+      "seconds": 18.6
+    },
+    "pallets/click#3822": {
+      "status": "revised",
+      "problem": "`path_type` 인자의 타입 어노테이션이 `_ValueT`와 연결되지 않았고 타입 변수 기본값이 없어, `path_type`에 전달한 타입이 반환 타입에 자동으로 추론되지 않습니다.",
+      "changes": {
+        "src/click/types.py": "--- a/src/click/types.py\n+++ b/src/click/types.py\n@@ -26,7 +26,12 @@\n     from .core import Parameter\n     from .shell_completion import CompletionItem\n \n-_ValueT = t.TypeVar(\"_ValueT\")\n+if t.TYPE_CHECKING:\n+    _ValueT = te.TypeVar(\"_ValueT\", default=str | bytes | os.PathLike[str])\n+elif sys.version_info >= (3, 13):\n+    _ValueT = t.TypeVar(\"_ValueT\", default=str | bytes | os.PathLike[str])\n+else:\n+    _ValueT = t.TypeVar(\"_ValueT\")\n _ValueT_contra = t.TypeVar(\"_ValueT_contra\", contravariant=True)\n _ValueT_co = t.TypeVar(\"_ValueT_co\", covariant=True)\n \n@@ -1045,7 +1050,7 @@\n     allow_dash: bool\n \n \n-class Path(ParamType[str | bytes | os.PathLike[str]]):\n+class Path(ParamType[_ValueT], t.Generic[_ValueT]):\n     \"\"\"The ``Path`` type is similar to the :class:`File` type, but\n     returns the filename instead of an open file. Various checks can be\n     enabled to validate the type of file and permissions.\n@@ -1099,7 +1104,7 @@\n         readable: bool = True,\n         resolve_path: bool = False,\n         allow_dash: bool = False,\n-        path_type: type | None = None,\n+        path_type: type[_ValueT] | None = None,\n         executable: bool = False,\n     ) -> None:\n         self.exists = exists\n"
+      },
+      "calls": 3,
+      "cost_usd": 0.04079,
+      "seconds": 30.9
+    },
+    "pallets/click#3802": {
+      "status": "revised",
+      "problem": "`KeyboardInterrupt`는 `Exception`이 아닌 `BaseException`을 상속하므로, 제안된 수정안의 `except Exception:`으로는 `KeyboardInterrupt`를 잡지 못해 여전히 예외가 발생합니다.",
+      "changes": {
+        "src/click/core.py": "--- a/src/click/core.py\n+++ b/src/click/core.py\n@@ -1561,7 +1561,10 @@\n                     # by its truthiness/falsiness\n                     ctx.exit()\n             except (EOFError, KeyboardInterrupt) as e:\n-                echo(file=sys.stderr)\n+                try:\n+                    echo(file=sys.stderr)\n+                except (Exception, KeyboardInterrupt):\n+                    pass\n                 raise Abort() from e\n             except ClickException as e:\n                 if not standalone_mode:\n"
+      },
+      "calls": 2,
+      "cost_usd": 0.019189,
+      "seconds": 18.0
+    },
+    "pallets/click#2869": {
+      "status": "revised",
+      "problem": "타입 어노테이션만 수정하고 런타임 코드(`isinstance(filename, str)`)를 수정하지 않아, `pathlib.Path` 객체 전달 시 런타임에 경로가 파트별로 쪼개지는 버그가 발생합니다.",
+      "changes": {
+        "src/click/termui.py": "--- a/src/click/termui.py\n+++ b/src/click/termui.py\n@@ -892,7 +892,7 @@\n     if filename is None:\n         return ed.edit(text)\n \n-    if isinstance(filename, str):\n+    if isinstance(filename, (str, os.PathLike)):\n         filename = (filename,)\n \n     ed.edit_files(filenames=filename)\n"
+      },
+      "calls": 1,
+      "cost_usd": 0.012011,
+      "seconds": 11.5
+    },
+    "psf/requests#4795": {
+      "status": "kept",
+      "problem": "문제를 찾지 못했습니다.",
+      "changes": {
+        "src/requests/utils.py": "--- a/src/requests/utils.py\n+++ b/src/requests/utils.py\n@@ -851,9 +851,10 @@\n                 host_with_port += f\":{parsed.port}\"\n \n             for host in no_proxy_hosts:\n-                if hostname.endswith(host) or host_with_port.endswith(host):\n-                    # The URL does match something in no_proxy, so we don't want\n-                    # to apply the proxies on this URL.\n+                if host.startswith(\".\"):\n+                    if hostname.endswith(host) or host_with_port.endswith(host):\n+                        return True\n+                elif hostname == host or host_with_port == host:\n                     return True\n \n     with set_environ(\"no_proxy\", no_proxy_arg):\n"
+      },
+      "calls": 1,
+      "cost_usd": 0.01285,
+      "seconds": 11.9
+    },
+    "axios/axios#11554": {
+      "status": "kept",
+      "problem": "문제를 찾지 못했습니다.",
+      "changes": {
+        "lib/adapters/http.js": "--- a/lib/adapters/http.js\n+++ b/lib/adapters/http.js\n@@ -69,9 +69,9 @@\n \n // Symbols used to bind a single 'error' listener to a pooled socket and track\n // the request currently owning that socket across keep-alive reuse (issue #10780).\n-const kAxiosSocketListener = Symbol('axios.http.socketListener');\n-const kAxiosCurrentReq = Symbol('axios.http.currentReq');\n-const kAxiosDestroyCleanup = Symbol('axios.http.destroyCleanup');\n+const kAxiosSocketListener = Symbol.for('axios.http.socketListener');\n+const kAxiosCurrentReq = Symbol.for('axios.http.currentReq');\n+const kAxiosDestroyCleanup = Symbol.for('axios.http.destroyCleanup');\n \n // Releases socket ownership when a keep-alive agent takes the socket back. The\n // request's 'close' listener does this too, but follow-redirects does not emit\n"
+      },
+      "calls": 2,
+      "cost_usd": 0.008813,
+      "seconds": 6.9
+    },
+    "axios/axios#4836": {
+      "status": "kept",
+      "problem": "문제를 찾지 못했습니다.",
+      "changes": {
+        "lib/core/AxiosError.js": "--- a/lib/core/AxiosError.js\n+++ b/lib/core/AxiosError.js\n@@ -384,6 +384,9 @@\n         ? redactConfig(config, redactKeys, replaceAgent)\n         : utils.toJSONObject(config, replaceAgent);\n \n+    const response = this.response;\n+    const serializedResponse = response ? utils.toJSONObject(response) : undefined;\n+\n     return {\n       // Standard\n       message: this.message,\n@@ -398,6 +401,7 @@\n       stack: this.stack,\n       // Axios\n       config: serializedConfig,\n+      response: serializedResponse,\n       code: this.code,\n       status: this.status,\n     };\n"
+      },
+      "calls": 2,
+      "cost_usd": 0.012577,
+      "seconds": 11.4
+    },
+    "expressjs/express#7365": {
+      "status": "kept",
+      "problem": "문제를 찾지 못했습니다.",
+      "changes": {
+        "lib/request.js": "--- a/lib/request.js\n+++ b/lib/request.js\n@@ -471,8 +471,8 @@\n   var res = this.res\n   var status = res.statusCode\n \n-  // GET or HEAD for weak freshness validation only\n-  if ('GET' !== method && 'HEAD' !== method) return false;\n+  // GET, HEAD, or QUERY for weak freshness validation only\n+  if ('GET' !== method && 'HEAD' !== method && 'QUERY' !== method) return false;\n \n   // 2xx or 304 as per rfc2616 14.26\n   if ((status >= 200 && status < 300) || 304 === status) {\n"
+      },
+      "calls": 1,
+      "cost_usd": 0.007335,
+      "seconds": 6.0
+    },
+    "gin-gonic/gin#5051": {
+      "status": "revised",
+      "problem": "제안된 수정안은 `strings.ContainsRune`를 사용하지만 `auth.go` 파일에 `strings` 패키지가 import되어 있지 않아 그대로 합치면 컴파일 에러가 발생합니다.",
+      "changes": {
+        "auth.go": "--- a/auth.go\n+++ b/auth.go\n@@ -82,6 +82,9 @@\n \tpairs := make(authPairs, 0, length)\n \tfor user, password := range accounts {\n \t\tassert1(user != \"\", \"User can not be empty\")\n+\t\tfor _, char := range user {\n+\t\t\tassert1(char != ':', \"User can not contain a colon\")\n+\t\t}\n \t\tvalue := authorizationHeader(user, password)\n \t\tpairs = append(pairs, authPair{\n \t\t\tvalue: value,\n"
+      },
+      "calls": 1,
+      "cost_usd": 0.021968,
+      "seconds": 23.9
+    },
+    "gin-gonic/gin#3134": {
+      "status": "kept",
+      "problem": "문제를 찾지 못했습니다.",
+      "changes": {
+        "mode.go": "--- a/mode.go\n+++ b/mode.go\n@@ -57,7 +57,7 @@\n // SetMode sets gin mode according to input string.\n func SetMode(value string) {\n \tif value == \"\" {\n-\t\tif flag.Lookup(\"test.v\") != nil {\n+\t\tif flag.Lookup(\"test.v\") != nil || flag.Lookup(\"test.run\") != nil {\n \t\t\tvalue = TestMode\n \t\t} else {\n \t\t\tvalue = DebugMode\n"
+      },
+      "calls": 1,
+      "cost_usd": 0.008457,
+      "seconds": 7.9
+    },
+    "gin-gonic/gin#5016": {
+      "status": "revised",
+      "problem": "제안된 수정안은 모든 필드에 대해 `MultipartForm.Value[key]`가 존재하면 무조건 바인딩을 건너뛰기 때문에, 멀티파트 폼 내의 일반 폼 값(`string` 등)을 바인딩하는 필드까지 동작하지 않게 되는 부작용이 있습니다.",
+      "changes": {
+        "binding/multipart_form_mapping.go": "--- a/binding/multipart_form_mapping.go\n+++ b/binding/multipart_form_mapping.go\n@@ -36,7 +36,18 @@\n \t\treturn setByMultipartFormFile(value, field, files)\n \t}\n \n+\tif isFileField(field.Type) {\n+\t\treturn false, nil\n+\t}\n+\n \treturn setByForm(value, field, r.MultipartForm.Value, key, opt)\n+}\n+\n+func isFileField(t reflect.Type) bool {\n+\tfor t.Kind() == reflect.Ptr || t.Kind() == reflect.Slice || t.Kind() == reflect.Array {\n+\t\tt = t.Elem()\n+\t}\n+\treturn t.PkgPath() == \"mime/multipart\" && t.Name() == \"FileHeader\"\n }\n \n func setByMultipartFormFile(\n"
+      },
+      "calls": 1,
+      "cost_usd": 0.019697,
+      "seconds": 21.4
+    },
+    "gin-gonic/gin#4983": {
+      "status": "kept",
+      "problem": "문제를 찾지 못했습니다.",
+      "changes": {
+        "binding/bson.go": "--- a/binding/bson.go\n+++ b/binding/bson.go\n@@ -26,5 +26,8 @@\n }\n \n func (bsonBinding) BindBody(body []byte, obj any) error {\n-\treturn bson.Unmarshal(body, obj)\n+\tif err := bson.Unmarshal(body, obj); err != nil {\n+\t\treturn err\n+\t}\n+\treturn validate(obj)\n }\n"
+      },
+      "calls": 1,
+      "cost_usd": 0.004626,
+      "seconds": 4.0
+    }
+  }
+}
