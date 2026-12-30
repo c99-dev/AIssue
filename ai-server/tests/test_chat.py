@@ -102,7 +102,7 @@ def test_저장소에_실제로_있는_위치만_근거로_쓴다(ask):
     assert sources[-1]["github_url"].endswith("/README.md")
 
 
-def test_저장소에_없는_파일을_적으면_답변_끝에_알린다(ask):
+def test_저장소에_없는_파일을_적으면_관련된_실제_파일을_알린다(ask):
     answer = (
         "`tests/test_auth_login.py`에 넣으세요. auth/login.py, tests/test_login.py, "
         "example.py, docs/conf.yml, https://example.com/a/b.py 는 그대로 둡니다."
@@ -111,8 +111,10 @@ def test_저장소에_없는_파일을_적으면_답변_끝에_알린다(ask):
     events = ask([[answer]])
 
     note = events[-2]["text"]
-    assert note.count("`") == 2
-    assert "`tests/test_auth_login.py`" in note
+    assert note == (
+        "\n\n> `tests/test_auth_login.py` 파일은 분석한 코드에 없습니다. "
+        "관련된 파일: `tests/test_login.py`"
+    )
     assert events[-1]["answer"] == answer + note
 
 

@@ -41,8 +41,9 @@ MAX_SNIPPETS = 4
 MAX_SNIPPET_LINES = 80
 
 _ASK_CHANGES = (
-    "changes가 비어 있습니다. 고칠 파일을 아직 읽지 않았다면 read_file로 읽고 fix_changes로 "
-    "수정안을 내세요. 코드를 고칠 이슈가 아니거나 읽고도 확신할 수 없으면 빈 배열로 내세요."
+    "changes가 비어 있습니다. 해결 방향에 적은 대로 고칠 코드를 read_file로 읽고, 원인을 고치는 "
+    "가장 작은 수정을 fix_changes로 내세요. 고치는 방법이 여럿이면 영향이 가장 적은 것을 "
+    "고르세요. 코드가 원인이 아니거나 관리자가 방향을 먼저 정해야 하는 이슈일 때만 빈 배열로 내세요."
 )
 
 _QUERY_SCHEMA = {

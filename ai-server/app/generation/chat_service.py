@@ -25,6 +25,7 @@ MAX_EXPLORE_SECONDS = 60
 HISTORY_MESSAGES = 4
 HISTORY_CHARS = 1_000
 MAX_ANALYSIS_CHARS = 12_000
+RELATED_FILES = 2
 
 # 답변에 적은 근거. (src/app.py, src/app.py:10, src/app.py:10-20)
 # 뒤에 붙은 조사를 경로로 읽지 않도록 영문자만 찾는다.
@@ -91,9 +92,7 @@ class ChatService:
             if not stream.calls:
                 if not answer.strip():
                     raise GenerationError("AI가 빈 답변을 돌려줬습니다.")
-                if unknown := unknown_files(answer, snapshot):
-                    names = ", ".join(f"`{path}`" for path in unknown)
-                    note = f"\n\n> 분석한 코드에서 찾지 못한 파일입니다: {names}. 이름을 확인하세요."
+                if note := self._note_unknown_files(answer, snapshot):
                     answer += note
                     yield {"type": "text", "text": note}
                 yield {
@@ -111,6 +110,17 @@ class ChatService:
                     yield {"type": "step", "step": step}
             conversation.add_results(results)
         raise GenerationError("AI가 답변을 마치지 못했습니다.")
+
+    def _note_unknown_files(self, answer: str, snapshot: CodeSnapshot) -> str:
+        """없는 파일을 적었으면 답변 끝에 붙일 안내. 관련된 실제 파일을 함께 알린다."""
+        notes = []
+        for path in unknown_files(answer, snapshot):
+            related = self._search.related_files(snapshot, path, top_k=RELATED_FILES)
+            names = ", ".join(f"`{item}`" for item in related) or "없음"
+            notes.append(
+                f"> `{path}` 파일은 분석한 코드에 없습니다. 관련된 파일: {names}"
+            )
+        return "".join(f"\n\n{note}" for note in notes)
 
 
 def unknown_files(answer: str, snapshot: CodeSnapshot) -> list[str]:
