@@ -1,0 +1,152 @@
+{
+  "measured_at": "2026-12-30",
+  "summary": {
+    "cases": 24,
+    "valid": 13,
+    "ai_proposed": 12,
+    "ai_passed": 4
+  },
+  "results": {
+    "pallets/click#2110": {
+      "status": "valid",
+      "passed": {
+        "before": false,
+        "pull_request": true,
+        "ai": false
+      }
+    },
+    "pallets/click#3822": {
+      "status": "valid",
+      "passed": {
+        "before": false,
+        "pull_request": true,
+        "ai": true
+      }
+    },
+    "pallets/click#3802": {
+      "status": "valid",
+      "passed": {
+        "before": false,
+        "pull_request": true,
+        "ai": false
+      }
+    },
+    "pallets/click#2869": {
+      "status": "valid",
+      "passed": {
+        "before": false,
+        "pull_request": true,
+        "ai": false
+      }
+    },
+    "encode/httpx#3411": {
+      "status": "pr_not_found"
+    },
+    "encode/httpx#3140": {
+      "status": "pr_not_found"
+    },
+    "encode/httpx#2810": {
+      "status": "pr_not_found"
+    },
+    "encode/httpx#2883": {
+      "status": "pr_not_found"
+    },
+    "psf/requests#7434": {
+      "status": "no_tests"
+    },
+    "psf/requests#7432": {
+      "status": "invalid",
+      "passed": {
+        "before": false,
+        "pull_request": false,
+        "ai": false
+      }
+    },
+    "psf/requests#4795": {
+      "status": "valid",
+      "passed": {
+        "before": false,
+        "pull_request": true,
+        "ai": false
+      }
+    },
+    "psf/requests#7375": {
+      "status": "no_tests"
+    },
+    "axios/axios#11554": {
+      "status": "valid",
+      "passed": {
+        "before": false,
+        "pull_request": true,
+        "ai": true
+      }
+    },
+    "axios/axios#11533": {
+      "status": "valid",
+      "passed": {
+        "before": false,
+        "pull_request": true
+      }
+    },
+    "axios/axios#11523": {
+      "status": "no_tests"
+    },
+    "axios/axios#4836": {
+      "status": "valid",
+      "passed": {
+        "before": false,
+        "pull_request": true,
+        "ai": false
+      }
+    },
+    "expressjs/express#7365": {
+      "status": "valid",
+      "passed": {
+        "before": false,
+        "pull_request": true,
+        "ai": true
+      }
+    },
+    "expressjs/express#6935": {
+      "status": "no_tests"
+    },
+    "expressjs/express#6896": {
+      "status": "no_tests"
+    },
+    "expressjs/express#6462": {
+      "status": "no_tests"
+    },
+    "gin-gonic/gin#5051": {
+      "status": "valid",
+      "passed": {
+        "before": false,
+        "pull_request": true,
+        "ai": false
+      }
+    },
+    "gin-gonic/gin#3134": {
+      "status": "valid",
+      "passed": {
+        "before": false,
+        "pull_request": true,
+        "ai": false
+      }
+    },
+    "gin-gonic/gin#5016": {
+      "status": "valid",
+      "passed": {
+        "before": false,
+        "pull_request": true,
+        "ai": false
+      }
+    },
+    "gin-gonic/gin#4983": {
+      "status": "valid",
+      "passed": {
+        "before": false,
+        "pull_request": true,
+        "ai": true
+      }
+    }
+  }
+}
