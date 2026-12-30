@@ -35,18 +35,23 @@ function LevelIcon({ level, className }) {
 
 // 분석을 읽기 전에 이 이슈를 맡아도 되는지 먼저 알린다.
 export default function Contribution({ contribution, note }) {
-  const { level, checks } = contribution;
   return (
     <Card className="p-4 md:p-6">
-      <h2 className="flex items-start gap-2 font-semibold">
+      <ContributionSummary contribution={contribution} />
+      {note && <p className="mt-4 text-xs text-muted-foreground">{note}</p>}
+    </Card>
+  );
+}
+
+export function ContributionSummary({ contribution: { level, checks } }) {
+  return (
+    <>
+      <h2 className="mb-4 flex items-start gap-2 font-semibold">
         <LevelIcon level={level} className="mt-0.5 h-5 w-5" />
         {LEVELS[level].title}
       </h2>
-      <div className="mt-4">
-        <ContributionChecks checks={checks} />
-      </div>
-      {note && <p className="mt-4 text-xs text-muted-foreground">{note}</p>}
-    </Card>
+      <ContributionChecks checks={checks} />
+    </>
   );
 }
 
