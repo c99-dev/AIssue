@@ -3,8 +3,10 @@
   "summary": {
     "cases": 24,
     "valid": 13,
-    "ai_proposed": 12,
-    "ai_passed": 4
+    "draft_proposed": 12,
+    "draft_passed": 4,
+    "reviewed_proposed": 12,
+    "reviewed_passed": 6
   },
   "results": {
     "pallets/click#2110": {
@@ -12,7 +14,8 @@
       "passed": {
         "before": false,
         "pull_request": true,
-        "ai": false
+        "draft": false,
+        "reviewed": false
       }
     },
     "pallets/click#3822": {
@@ -20,7 +23,8 @@
       "passed": {
         "before": false,
         "pull_request": true,
-        "ai": true
+        "draft": true,
+        "reviewed": true
       }
     },
     "pallets/click#3802": {
@@ -28,7 +32,8 @@
       "passed": {
         "before": false,
         "pull_request": true,
-        "ai": false
+        "draft": false,
+        "reviewed": false
       }
     },
     "pallets/click#2869": {
@@ -36,7 +41,8 @@
       "passed": {
         "before": false,
         "pull_request": true,
-        "ai": false
+        "draft": false,
+        "reviewed": false
       }
     },
     "encode/httpx#3411": {
@@ -59,7 +65,7 @@
       "passed": {
         "before": false,
         "pull_request": false,
-        "ai": false
+        "draft": false
       }
     },
     "psf/requests#4795": {
@@ -67,7 +73,8 @@
       "passed": {
         "before": false,
         "pull_request": true,
-        "ai": false
+        "draft": false,
+        "reviewed": false
       }
     },
     "psf/requests#7375": {
@@ -78,7 +85,8 @@
       "passed": {
         "before": false,
         "pull_request": true,
-        "ai": true
+        "draft": true,
+        "reviewed": true
       }
     },
     "axios/axios#11533": {
@@ -96,7 +104,8 @@
       "passed": {
         "before": false,
         "pull_request": true,
-        "ai": false
+        "draft": false,
+        "reviewed": false
       }
     },
     "expressjs/express#7365": {
@@ -104,7 +113,8 @@
       "passed": {
         "before": false,
         "pull_request": true,
-        "ai": true
+        "draft": true,
+        "reviewed": true
       }
     },
     "expressjs/express#6935": {
@@ -121,7 +131,8 @@
       "passed": {
         "before": false,
         "pull_request": true,
-        "ai": false
+        "draft": false,
+        "reviewed": true
       }
     },
     "gin-gonic/gin#3134": {
@@ -129,7 +140,8 @@
       "passed": {
         "before": false,
         "pull_request": true,
-        "ai": false
+        "draft": false,
+        "reviewed": false
       }
     },
     "gin-gonic/gin#5016": {
@@ -137,7 +149,8 @@
       "passed": {
         "before": false,
         "pull_request": true,
-        "ai": false
+        "draft": false,
+        "reviewed": true
       }
     },
     "gin-gonic/gin#4983": {
@@ -145,7 +158,8 @@
       "passed": {
         "before": false,
         "pull_request": true,
-        "ai": true
+        "draft": true,
+        "reviewed": true
       }
     }
   }
