@@ -41,7 +41,7 @@ npm run usage:reset -- <GitHub 사용자 이름>   # 사용 횟수 초기화
 
 ## 이슈를 열고 분석하는 과정
 
-1. **이슈 열기** `GET /repositories/:owner/:name/issues/:number` — GitHub에서 이슈, 댓글, 연결된 PR, 담당자를 사용자의 토큰으로 읽고 저장합니다. 프로젝트의 기여 문서(`CONTRIBUTING.md`, `AI_POLICY.md`, PR 양식, 조직의 `.github` 저장소)에서 AI 사용 규칙도 확인해, 기여할 수 있는지를 근거와 함께 돌려줍니다.
+1. **이슈 열기** `GET /repositories/:owner/:name/issues/:number` — GitHub에서 이슈, 댓글, 연결된 PR, 담당자를 사용자의 토큰으로 읽고 저장합니다. 프로젝트의 기여 문서(`CONTRIBUTING.md`, `AI_POLICY.md`, PR 양식, 조직의 `.github` 저장소)에서 AI 사용 규칙도 확인해, 저장소가 PR을 누구에게나 받는지도 보고, 기여할 수 있는지를 근거와 함께 돌려줍니다.
 2. **분석** `POST /issues/:id/analysis` — 이슈와 댓글을 분석 서버에 보내고, 진행 과정을 그대로 화면에 넘긴 뒤 결과를 저장합니다. AI로 만든 코드를 받지 않는 프로젝트면 수정안을 요청하지 않습니다.
 3. **질문** `POST /issues/:id/chat` — 분석 결과와 같은 커밋의 코드로 답하게 합니다.
 

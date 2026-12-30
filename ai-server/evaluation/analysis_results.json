@@ -1,0 +1,508 @@
+{
+  "measured_at": "2026-12-31",
+  "llm_model": "gemini-3.5-flash-lite",
+  "thinking_level": "low",
+  "embedding_model": "gemini-embedding-2",
+  "summary": {
+    "search": {
+      "cases": 24,
+      "first_file_correct": 20,
+      "file_found": 23,
+      "changed_line_shown": 20,
+      "shown_lines": 261
+    },
+    "analysis": {
+      "cases": 24,
+      "first_file_correct": 23,
+      "file_found": 24,
+      "changed_line_shown": 23,
+      "shown_lines": 12,
+      "steps": 5.1,
+      "cost_usd": 0.00856,
+      "seconds": 5.5,
+      "changes_applied": 23,
+      "changes_failed": 0
+    }
+  },
+  "results": {
+    "pallets/click#3822": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 240
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 1,
+        "change_status": "applied",
+        "steps": 4,
+        "calls": 4,
+        "cost_usd": 0.005066,
+        "seconds": 4.0
+      },
+      "changes": {
+        "src/click/types.py": "--- a/src/click/types.py\n+++ b/src/click/types.py\n@@ -1045,7 +1045,7 @@\n     allow_dash: bool\n \n \n-class Path(ParamType[str | bytes | os.PathLike[str]]):\n+class Path(ParamType[_ValueT], t.Generic[_ValueT]):\n     \"\"\"The ``Path`` type is similar to the :class:`File` type, but\n     returns the filename instead of an open file. Various checks can be\n     enabled to validate the type of file and permissions.\n"
+      }
+    },
+    "pallets/click#2869": {
+      "search": {
+        "file_rank": 2,
+        "shows_changed_line": true,
+        "shown_lines": 197
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 19,
+        "change_status": "applied",
+        "steps": 6,
+        "calls": 9,
+        "cost_usd": 0.013372,
+        "seconds": 7.7
+      },
+      "changes": {
+        "src/click/termui.py": "--- a/src/click/termui.py\n+++ b/src/click/termui.py\n@@ -837,7 +837,7 @@\n     env: cabc.Mapping[str, str] | None = None,\n     require_save: bool = True,\n     extension: str = \".txt\",\n-    filename: str | cabc.Iterable[str] | None = None,\n+    filename: str | os.PathLike[str] | cabc.Iterable[str | os.PathLike[str]] | None = None,\n ) -> None: ...\n \n \n@@ -847,7 +847,7 @@\n     env: cabc.Mapping[str, str] | None = None,\n     require_save: bool = True,\n     extension: str = \".txt\",\n-    filename: str | cabc.Iterable[str] | None = None,\n+    filename: str | os.PathLike[str] | cabc.Iterable[str | os.PathLike[str]] | None = None,\n ) -> str | bytes | bytearray | None:\n     r\"\"\"Edits the given text in the defined editor.  If an editor is given\n     (should be the full path to the executable but the regular operating\n",
+        "src/click/_termui_impl.py": "--- a/src/click/_termui_impl.py\n+++ b/src/click/_termui_impl.py\n@@ -710,7 +710,7 @@\n                 return editor\n         return \"vi\"\n \n-    def edit_files(self, filenames: cabc.Iterable[str]) -> None:\n+    def edit_files(self, filenames: cabc.Iterable[str | os.PathLike[str]]) -> None:\n         \"\"\"Open files in the user's editor.\"\"\"\n         import shlex\n         import subprocess\n"
+      }
+    },
+    "encode/httpx#3411": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 195
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 6,
+        "change_status": "applied",
+        "steps": 6,
+        "calls": 7,
+        "cost_usd": 0.008028,
+        "seconds": 6.7
+      },
+      "changes": {
+        "httpx/_decoders.py": "--- a/httpx/_decoders.py\n+++ b/httpx/_decoders.py\n@@ -191,7 +191,7 @@\n \n     def flush(self) -> bytes:\n         ret = self.decompressor.flush()  # note: this is a no-op\n-        if not self.decompressor.eof:\n+        if not self.decompressor.eof and len(ret) > 0:\n             raise DecodingError(\"Zstandard data is incomplete\")  # pragma: no cover\n         return bytes(ret)\n \n"
+      }
+    },
+    "encode/httpx#3140": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": false,
+        "shown_lines": 263
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 12,
+        "change_status": "applied",
+        "steps": 6,
+        "calls": 9,
+        "cost_usd": 0.014045,
+        "seconds": 6.4
+      },
+      "changes": {
+        "httpx/_urlparse.py": "--- a/httpx/_urlparse.py\n+++ b/httpx/_urlparse.py\n@@ -424,7 +424,7 @@\n     \"\"\"\n     Determine if a given string is already quote-safe.\n     \"\"\"\n-    NON_ESCAPED_CHARS = UNRESERVED_CHARACTERS + safe + \"%\"\n+    NON_ESCAPED_CHARS = UNRESERVED_CHARACTERS + safe\n \n     # All characters must already be non-escaping or '%'\n     for char in string:\n"
+      }
+    },
+    "encode/httpx#2810": {
+      "search": {
+        "file_rank": 3,
+        "shows_changed_line": false,
+        "shown_lines": 269
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 15,
+        "change_status": "applied",
+        "steps": 6,
+        "calls": 6,
+        "cost_usd": 0.010935,
+        "seconds": 5.3
+      },
+      "changes": {
+        "httpx/_transports/asgi.py": "--- a/httpx/_transports/asgi.py\n+++ b/httpx/_transports/asgi.py\n@@ -103,7 +103,7 @@\n             \"headers\": [(k.lower(), v) for (k, v) in request.headers.raw],\n             \"scheme\": request.url.scheme,\n             \"path\": request.url.path,\n-            \"raw_path\": request.url.raw_path,\n+            \"raw_path\": (request.url._uri_reference.path or \"/\").encode(\"ascii\"),\n             \"query_string\": request.url.query,\n             \"server\": (request.url.host, request.url.port),\n             \"client\": self.client,\n"
+      }
+    },
+    "encode/httpx#2883": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 284
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 6,
+        "change_status": "applied",
+        "steps": 5,
+        "calls": 7,
+        "cost_usd": 0.006618,
+        "seconds": 6.8
+      },
+      "changes": {
+        "httpx/_urlparse.py": "--- a/httpx/_urlparse.py\n+++ b/httpx/_urlparse.py\n@@ -260,10 +260,8 @@\n     # For 'path' we need to drop ? and # from the GEN_DELIMS set.\n     parsed_path: str = quote(path, safe=SUB_DELIMS + \":/[]@\")\n     # For 'query' we need to drop '#' from the GEN_DELIMS set.\n-    # We also exclude '/' because it is more robust to replace it with a percent\n-    # encoding despite it not being a requirement of the spec.\n     parsed_query: typing.Optional[str] = (\n-        None if query is None else quote(query, safe=SUB_DELIMS + \":?[]@\")\n+        None if query is None else quote(query, safe=SUB_DELIMS + \":/?[]@\")\n     )\n     # For 'fragment' we can include all of the GEN_DELIMS set.\n     parsed_fragment: typing.Optional[str] = (\n"
+      }
+    },
+    "psf/requests#7434": {
+      "search": {
+        "file_rank": null,
+        "shows_changed_line": false,
+        "shown_lines": 316
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "change_status": "applied",
+        "steps": 6,
+        "calls": 7,
+        "cost_usd": 0.009679,
+        "seconds": 5.4
+      },
+      "changes": {
+        "src/requests/_types.py": "--- a/src/requests/_types.py\n+++ b/src/requests/_types.py\n@@ -139,7 +139,7 @@\n     VerifyType: TypeAlias = bool | str\n     CertType: TypeAlias = str | tuple[str, str] | None\n     JsonType: TypeAlias = (\n-        None | bool | int | float | str | list[\"JsonType\"] | dict[str, \"JsonType\"]\n+        None | bool | int | float | str | list[\"JsonType\"] | Mapping[str, \"JsonType\"]\n     )\n \n     # TypedDicts for Unpack kwargs (PEP 692)\n"
+      }
+    },
+    "psf/requests#7432": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 196
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "change_status": "applied",
+        "steps": 4,
+        "calls": 5,
+        "cost_usd": 0.005257,
+        "seconds": 4.0
+      },
+      "changes": {
+        "src/requests/models.py": "--- a/src/requests/models.py\n+++ b/src/requests/models.py\n@@ -596,7 +596,7 @@\n             if not isinstance(body, bytes):\n                 body = body.encode(\"utf-8\")\n \n-        if isinstance(data, Iterable) and not isinstance(\n+        if (isinstance(data, Iterable) or hasattr(data, \"__iter__\")) and not isinstance(\n             data, (str, bytes, list, tuple, Mapping)\n         ):\n             try:\n"
+      }
+    },
+    "psf/requests#7375": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 298
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "change_status": "applied",
+        "steps": 6,
+        "calls": 8,
+        "cost_usd": 0.008575,
+        "seconds": 5.8
+      },
+      "changes": {
+        "src/requests/__init__.py": "--- a/src/requests/__init__.py\n+++ b/src/requests/__init__.py\n@@ -56,7 +56,7 @@\n \n \n def check_compatibility(urllib3_version, chardet_version, charset_normalizer_version):\n-    urllib3_version = urllib3_version.split(\".\")\n+    urllib3_version = urllib3_version.split(\".\")[:3]\n     assert urllib3_version != [\"dev\"]  # Verify urllib3 isn't installed from git.\n \n     # Sometimes, urllib3 only reports its version as 16.1.\n"
+      }
+    },
+    "axios/axios#11554": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 189
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 5,
+        "change_status": "applied",
+        "steps": 4,
+        "calls": 4,
+        "cost_usd": 0.005661,
+        "seconds": 4.0
+      },
+      "changes": {
+        "lib/adapters/http.js": "--- a/lib/adapters/http.js\n+++ b/lib/adapters/http.js\n@@ -69,9 +69,9 @@\n \n // Symbols used to bind a single 'error' listener to a pooled socket and track\n // the request currently owning that socket across keep-alive reuse (issue #10780).\n-const kAxiosSocketListener = Symbol('axios.http.socketListener');\n-const kAxiosCurrentReq = Symbol('axios.http.currentReq');\n-const kAxiosDestroyCleanup = Symbol('axios.http.destroyCleanup');\n+const kAxiosSocketListener = Symbol.for('axios.http.socketListener');\n+const kAxiosCurrentReq = Symbol.for('axios.http.currentReq');\n+const kAxiosDestroyCleanup = Symbol.for('axios.http.destroyCleanup');\n \n // Releases socket ownership when a keep-alive agent takes the socket back. The\n // request's 'close' listener does this too, but follow-redirects does not emit\n"
+      }
+    },
+    "axios/axios#11523": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 258
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 3,
+        "change_status": "applied",
+        "steps": 6,
+        "calls": 8,
+        "cost_usd": 0.00911,
+        "seconds": 5.8
+      },
+      "changes": {
+        "lib/adapters/fetch.js": "--- a/lib/adapters/fetch.js\n+++ b/lib/adapters/fetch.js\n@@ -536,7 +536,9 @@\n       }\n \n       // Set User-Agent header if not already set (fetch defaults to 'node' in Node.js)\n-      headers.set('User-Agent', 'axios/' + VERSION, false);\n+      if (platform.isNode) {\n+        headers.set('User-Agent', 'axios/' + VERSION, false);\n+      }\n \n       const safeFetchOptions =\n         fetchOptions == null ? fetchOptions : Object.assign(Object.create(null), fetchOptions);\n"
+      }
+    },
+    "axios/axios#4836": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 207
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 32,
+        "change_status": "applied",
+        "steps": 6,
+        "calls": 9,
+        "cost_usd": 0.01089,
+        "seconds": 7.5
+      },
+      "changes": {
+        "lib/core/AxiosError.js": "--- a/lib/core/AxiosError.js\n+++ b/lib/core/AxiosError.js\n@@ -384,6 +384,9 @@\n         ? redactConfig(config, redactKeys, replaceAgent)\n         : utils.toJSONObject(config, replaceAgent);\n \n+    const response = this.response;\n+    const serializedResponse = response ? utils.toJSONObject(response) : undefined;\n+\n     return {\n       // Standard\n       message: this.message,\n@@ -398,6 +401,7 @@\n       stack: this.stack,\n       // Axios\n       config: serializedConfig,\n+      response: serializedResponse,\n       code: this.code,\n       status: this.status,\n     };\n"
+      }
+    },
+    "expressjs/express#7365": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 385
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 7,
+        "change_status": "applied",
+        "steps": 3,
+        "calls": 3,
+        "cost_usd": 0.004513,
+        "seconds": 3.2
+      },
+      "changes": {
+        "lib/request.js": "--- a/lib/request.js\n+++ b/lib/request.js\n@@ -471,8 +471,8 @@\n   var res = this.res\n   var status = res.statusCode\n \n-  // GET or HEAD for weak freshness validation only\n-  if ('GET' !== method && 'HEAD' !== method) return false;\n+  // GET, HEAD, or QUERY for weak freshness validation only\n+  if ('GET' !== method && 'HEAD' !== method && 'QUERY' !== method) return false;\n \n   // 2xx or 304 as per rfc2616 14.26\n   if ((status >= 200 && status < 300) || 304 === status) {\n"
+      }
+    },
+    "expressjs/express#6935": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 400
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 6,
+        "change_status": "applied",
+        "steps": 3,
+        "calls": 3,
+        "cost_usd": 0.003556,
+        "seconds": 2.4
+      },
+      "changes": {
+        "lib/request.js": "--- a/lib/request.js\n+++ b/lib/request.js\n@@ -83,8 +83,6 @@\n };\n \n /**\n- * To do: update docs.\n- *\n  * Check if the given `type(s)` is acceptable, returning\n  * the best match when true, otherwise `undefined`, in which\n  * case you should respond with 406 \"Not Acceptable\".\n"
+      }
+    },
+    "expressjs/express#6896": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 340
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 9,
+        "change_status": "applied",
+        "steps": 5,
+        "calls": 6,
+        "cost_usd": 0.006104,
+        "seconds": 4.5
+      },
+      "changes": {
+        "lib/application.js": "--- a/lib/application.js\n+++ b/lib/application.js\n@@ -597,7 +597,7 @@\n \n app.listen = function listen() {\n   var server = http.createServer(this)\n-  var args = Array.prototype.slice.call(arguments)\n+  var args = slice.call(arguments)\n   if (typeof args[args.length - 1] === 'function') {\n     var done = args[args.length - 1] = once(args[args.length - 1])\n     server.once('error', done)\n"
+      }
+    },
+    "expressjs/express#6462": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 280
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 4,
+        "change_status": "applied",
+        "steps": 4,
+        "calls": 5,
+        "cost_usd": 0.004953,
+        "seconds": 3.9
+      },
+      "changes": {
+        "lib/application.js": "--- a/lib/application.js\n+++ b/lib/application.js\n@@ -614,7 +614,7 @@\n \n function logerror(err) {\n   /* istanbul ignore next */\n-  if (this.get('env') !== 'test') console.error(err.stack || err.toString());\n+  if (this.get('env') !== 'test') console.error(err);\n }\n \n /**\n"
+      }
+    },
+    "gin-gonic/gin#5051": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 291
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 14,
+        "change_status": "applied",
+        "steps": 6,
+        "calls": 9,
+        "cost_usd": 0.009067,
+        "seconds": 7.0
+      },
+      "changes": {
+        "auth.go": "--- a/auth.go\n+++ b/auth.go\n@@ -82,6 +82,7 @@\n \tpairs := make(authPairs, 0, length)\n \tfor user, password := range accounts {\n \t\tassert1(user != \"\", \"User can not be empty\")\n+\t\tassert1(!strings.ContainsRune(user, ':'), \"User can not contain a colon\")\n \t\tvalue := authorizationHeader(user, password)\n \t\tpairs = append(pairs, authPair{\n \t\t\tvalue: value,\n"
+      }
+    },
+    "gin-gonic/gin#5016": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 302
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 13,
+        "change_status": "applied",
+        "steps": 6,
+        "calls": 7,
+        "cost_usd": 0.011415,
+        "seconds": 6.1
+      },
+      "changes": {
+        "binding/multipart_form_mapping.go": "--- a/binding/multipart_form_mapping.go\n+++ b/binding/multipart_form_mapping.go\n@@ -34,6 +34,10 @@\n ) (bool, error) {\n \tif files := r.MultipartForm.File[key]; len(files) != 0 {\n \t\treturn setByMultipartFormFile(value, field, files)\n+\t}\n+\n+\tif _, ok := r.MultipartForm.Value[key]; ok {\n+\t\treturn false, nil\n \t}\n \n \treturn setByForm(value, field, r.MultipartForm.Value, key, opt)\n"
+      }
+    },
+    "gin-gonic/gin#4983": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 220
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 16,
+        "change_status": "applied",
+        "steps": 4,
+        "calls": 4,
+        "cost_usd": 0.005266,
+        "seconds": 4.2
+      },
+      "changes": {
+        "binding/bson.go": "--- a/binding/bson.go\n+++ b/binding/bson.go\n@@ -26,5 +26,8 @@\n }\n \n func (bsonBinding) BindBody(body []byte, obj any) error {\n-\treturn bson.Unmarshal(body, obj)\n+\tif err := bson.Unmarshal(body, obj); err != nil {\n+\t\treturn err\n+\t}\n+\treturn validate(obj)\n }\n"
+      }
+    },
+    "pallets/click#2110": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 160
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 10,
+        "change_status": "applied",
+        "steps": 4,
+        "calls": 3,
+        "cost_usd": 0.005896,
+        "seconds": 4.2
+      },
+      "changes": {
+        "src/click/testing.py": "--- a/src/click/testing.py\n+++ b/src/click/testing.py\n@@ -633,6 +633,7 @@\n         color: bool = False,\n         **extra: t.Any,\n     ) -> Result:\n+        extra.setdefault(\"color\", color)\n         \"\"\"Invokes a command in an isolated environment.  The arguments are\n         forwarded directly to the command line script, the `extra` keyword\n         arguments are passed to the :meth:`~clickpkg.Command.main` function of\n"
+      }
+    },
+    "pallets/click#3802": {
+      "search": {
+        "file_rank": 2,
+        "shows_changed_line": true,
+        "shown_lines": 235
+      },
+      "analysis": {
+        "file_rank": 2,
+        "shows_changed_line": true,
+        "shown_lines": 15,
+        "change_status": "applied",
+        "steps": 6,
+        "calls": 8,
+        "cost_usd": 0.013299,
+        "seconds": 7.3
+      },
+      "changes": {
+        "src/click/core.py": "--- a/src/click/core.py\n+++ b/src/click/core.py\n@@ -1561,7 +1561,10 @@\n                     # by its truthiness/falsiness\n                     ctx.exit()\n             except (EOFError, KeyboardInterrupt) as e:\n-                echo(file=sys.stderr)\n+                try:\n+                    echo(file=sys.stderr)\n+                except Exception:\n+                    pass\n                 raise Abort() from e\n             except ClickException as e:\n                 if not standalone_mode:\n"
+      }
+    },
+    "psf/requests#4795": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 199
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 25,
+        "change_status": "applied",
+        "steps": 6,
+        "calls": 7,
+        "cost_usd": 0.01009,
+        "seconds": 6.2
+      },
+      "changes": {
+        "src/requests/utils.py": "--- a/src/requests/utils.py\n+++ b/src/requests/utils.py\n@@ -851,9 +851,10 @@\n                 host_with_port += f\":{parsed.port}\"\n \n             for host in no_proxy_hosts:\n-                if hostname.endswith(host) or host_with_port.endswith(host):\n-                    # The URL does match something in no_proxy, so we don't want\n-                    # to apply the proxies on this URL.\n+                if host.startswith(\".\"):\n+                    if hostname.endswith(host) or host_with_port.endswith(host):\n+                        return True\n+                elif hostname == host or host_with_port == host:\n                     return True\n \n     with set_environ(\"no_proxy\", no_proxy_arg):\n"
+      }
+    },
+    "axios/axios#11533": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": false,
+        "shown_lines": 233
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": false,
+        "shown_lines": 21,
+        "change_status": "none",
+        "steps": 5,
+        "calls": 7,
+        "cost_usd": 0.01374,
+        "seconds": 6.7
+      },
+      "changes": {}
+    },
+    "gin-gonic/gin#3134": {
+      "search": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 299
+      },
+      "analysis": {
+        "file_rank": 1,
+        "shows_changed_line": true,
+        "shown_lines": 29,
+        "change_status": "applied",
+        "steps": 5,
+        "calls": 6,
+        "cost_usd": 0.010263,
+        "seconds": 5.9
+      },
+      "changes": {
+        "mode.go": "--- a/mode.go\n+++ b/mode.go\n@@ -57,7 +57,7 @@\n // SetMode sets gin mode according to input string.\n func SetMode(value string) {\n \tif value == \"\" {\n-\t\tif flag.Lookup(\"test.v\") != nil {\n+\t\tif flag.Lookup(\"test.v\") != nil || flag.Lookup(\"test.run\") != nil {\n \t\t\tvalue = TestMode\n \t\t} else {\n \t\t\tvalue = DebugMode\n"
+      }
+    }
+  }
+}
