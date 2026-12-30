@@ -15,7 +15,7 @@ export function Switch({ checked, onCheckedChange, ...props }) {
     >
       <span
         className={cn(
-          'h-5 w-5 rounded-full bg-background shadow transition-transform',
+          'h-5 w-5 rounded-full bg-white shadow transition-transform',
           checked && 'translate-x-5',
         )}
       />

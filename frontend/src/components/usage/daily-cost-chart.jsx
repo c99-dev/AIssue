@@ -58,7 +58,7 @@ export default function DailyCostChart({ byDay, days }) {
                 onClick={() => setActive(index)}
               >
                 <div
-                  className="w-full max-w-6 rounded-t bg-violet-600 dark:bg-violet-500"
+                  className="w-full max-w-6 rounded-t bg-primary"
                   style={{ height: `${(costUsd * WON_PER_USD * 100) / max}%` }}
                 />
               </div>

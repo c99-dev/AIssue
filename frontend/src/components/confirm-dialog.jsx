@@ -50,7 +50,7 @@ export default function ConfirmDialog({
       <div className="p-6 text-center">
         <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-amber-500" />
         <h2 className="mb-2 text-lg font-semibold">{title}</h2>
-        <p className="text-sm whitespace-pre-line text-muted-foreground">
+        <p className="text-sm text-balance whitespace-pre-line text-muted-foreground">
           {description}
         </p>
         {error && (

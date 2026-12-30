@@ -40,10 +40,7 @@ export default function Navbar() {
   return (
     <header className="sticky top-0 z-50 w-full bg-background/95 backdrop-blur">
       <div className="flex h-14 items-center gap-6 border-b px-4 md:px-8">
-        <Link
-          to="/"
-          className="bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-xl font-bold text-transparent dark:from-purple-400 dark:to-indigo-400"
-        >
+        <Link to="/" className="text-xl font-bold tracking-tight text-link">
           AIssue
         </Link>
         <nav

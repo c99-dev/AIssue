@@ -1,8 +1,16 @@
 @import 'tailwindcss';
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
+  --font-sans:
+    'Pretendard Variable', ui-sans-serif, system-ui, sans-serif,
+    'Apple Color Emoji', 'Segoe UI Emoji';
+  /* 코드 속 한글은 본문과 같은 글꼴로 쓴다. */
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Consolas, 'Droid Sans Mono',
+    'Liberation Mono', 'DejaVu Sans Mono', 'Pretendard Variable', monospace;
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));
   --color-border: hsl(var(--border));
@@ -22,58 +30,72 @@
   --color-popover: hsl(var(--popover));
   --color-popover-foreground: hsl(var(--popover-foreground));
   --color-card: hsl(var(--card));
+  --color-raised: hsl(var(--raised));
+  --color-brand: hsl(var(--brand));
+  --color-brand-foreground: hsl(var(--brand-foreground));
   --color-card-foreground: hsl(var(--card-foreground));
   --radius-lg: var(--radius);
   --radius-md: calc(var(--radius) - 2px);
   --radius-sm: calc(var(--radius) - 4px);
 }
 
+/* 회색에도 브랜드 색인 보라를 조금 섞는다. 글자는 바탕과 4.5:1, 입력란의 테두리는 3:1 이상이다. */
 @layer base {
   :root {
+    color-scheme: light;
     --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    --foreground: 256 32% 11%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
+    --card-foreground: 256 32% 11%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 262.1 83.3% 57.8%;
-    --link: 262.1 83.3% 57.8%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 262.1 83.3% 57.8%;
+    --popover-foreground: 256 32% 11%;
+    /* 회색 바탕 위에서 고른 탭 */
+    --raised: 0 0% 100%;
+    --brand: 263 68% 42%;
+    --brand-foreground: 0 0% 100%;
+    --primary: 262 83% 58%;
+    --primary-foreground: 0 0% 100%;
+    --link: 262 75% 52%;
+    --secondary: 258 32% 95%;
+    --secondary-foreground: 256 32% 16%;
+    --muted: 258 32% 96%;
+    --muted-foreground: 256 11% 41%;
+    --accent: 258 32% 95%;
+    --accent-foreground: 256 32% 16%;
+    --destructive: 0 72% 46%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 257 22% 90%;
+    --input: 256 11% 58%;
+    --ring: 262 83% 58%;
     --radius: 0.5rem;
   }
 
   .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 217.2 32.6% 17.5%;
-    --card-foreground: 210 40% 98%;
-    --popover: 217.2 32.6% 17.5%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 262.1 83.3% 57.8%;
-    --link: 255.1 91.7% 76.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 215.4 16.3% 25.9%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 215.4 16.3% 25.9%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 215.4 16.3% 25.9%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 215.4 16.3% 25.9%;
-    --input: 215.4 16.3% 25.9%;
-    --ring: 262.1 83.3% 57.8%;
+    color-scheme: dark;
+    --background: 257 26% 7%;
+    --foreground: 255 28% 95%;
+    --card: 257 20% 11%;
+    --card-foreground: 255 28% 95%;
+    --popover: 257 18% 14%;
+    --popover-foreground: 255 28% 95%;
+    --raised: 257 14% 30%;
+    --brand: 262 52% 21%;
+    --brand-foreground: 255 40% 97%;
+    --primary: 262 80% 60%;
+    --primary-foreground: 0 0% 100%;
+    --link: 257 90% 79%;
+    --secondary: 257 15% 20%;
+    --secondary-foreground: 255 28% 95%;
+    --muted: 257 16% 17%;
+    --muted-foreground: 255 12% 70%;
+    --accent: 257 15% 20%;
+    --accent-foreground: 255 28% 95%;
+    /* 오류 글자로도 쓰므로 어두운 바탕에서 읽히는 밝은 빨강 */
+    --destructive: 2 85% 72%;
+    --destructive-foreground: 0 60% 9%;
+    --border: 257 14% 22%;
+    --input: 256 10% 47%;
+    --ring: 257 90% 74%;
   }
 }
 
@@ -86,5 +108,38 @@
     /* 한국어는 낱말 가운데서 줄을 바꾸지 않는다. */
     word-break: keep-all;
     overflow-wrap: break-word;
+    accent-color: hsl(var(--primary));
+    caret-color: hsl(var(--link));
+  }
+  ::selection {
+    background: hsl(var(--primary) / 0.3);
+  }
+}
+
+/* 첫 화면의 확인 항목이 서비스에서처럼 하나씩 나타난다. */
+@media (prefers-reduced-motion: no-preference) {
+  .stream > ul > li {
+    animation: stream-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  }
+  .stream > ul > li:nth-child(1) {
+    animation-delay: 0.15s;
+  }
+  .stream > ul > li:nth-child(2) {
+    animation-delay: 0.3s;
+  }
+  .stream > ul > li:nth-child(3) {
+    animation-delay: 0.45s;
+  }
+  .stream > ul > li:nth-child(4) {
+    animation-delay: 0.6s;
+  }
+  .stream > ul > li:nth-child(5) {
+    animation-delay: 0.75s;
+  }
+}
+@keyframes stream-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
   }
 }

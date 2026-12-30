@@ -79,13 +79,13 @@
 
 /* 코드 강조 색상(GitHub 라이트와 다크) */
 .markdown {
-  --code-keyword: #d73a49;
+  --code-keyword: #b92534;
   --code-entity: #6f42c1;
   --code-constant: #005cc5;
   --code-string: #032f62;
-  --code-variable: #e36209;
+  --code-variable: #a94600;
   --code-comment: #6a737d;
-  --code-tag: #22863a;
+  --code-tag: #176f2c;
 }
 
 .dark .markdown {
@@ -142,6 +142,18 @@
 }
 .hljs-deletion {
   color: var(--code-keyword);
+}
+/* diff에서 더하고 뺀 줄은 글자색만으로는 구분하기 어려워 줄 전체를 칠한다. */
+.markdown pre > code {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+.hljs-addition,
+.hljs-deletion {
+  display: inline-block;
+  min-width: 100%;
+  background: color-mix(in srgb, currentColor 12%, transparent);
 }
 .hljs-emphasis {
   font-style: italic;

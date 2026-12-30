@@ -13,7 +13,7 @@ import authService from '../services/auth-service';
 
 export default function LoginPage() {
   return (
-    <PageLayout className="flex items-center justify-center bg-gradient-to-b from-purple-50 to-white p-4 dark:from-gray-900 dark:to-gray-800">
+    <PageLayout className="flex items-center justify-center bg-muted/50 p-4 dark:bg-transparent">
       <Card className="w-full max-w-md text-center">
         <CardHeader>
           <CardTitle className="text-2xl">로그인</CardTitle>
@@ -24,7 +24,7 @@ export default function LoginPage() {
         <CardContent className="space-y-6">
           <Button
             asChild
-            className="w-full gap-2 bg-[#24292e] text-white hover:bg-[#1b1f23]"
+            className="w-full gap-2 bg-foreground text-background hover:bg-foreground/85"
           >
             <a href={authService.LOGIN_URL}>
               <Github className="h-5 w-5" />
