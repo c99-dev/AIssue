@@ -49,7 +49,9 @@ class FakeGemini:
             raise response
         return response
 
-    def start_conversation(self, prompt, tools, task, *, max_output_tokens=0):
+    def start_conversation(
+        self, prompt, tools, task, *, max_output_tokens=0, thinking_level=None
+    ):
         self.prompts.append(prompt)
         self.conversations.append(FakeConversation(self.turns, tools))
         return self.conversations[-1]

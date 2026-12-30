@@ -1,6 +1,7 @@
 """언어별 문법"""
 
 import ast
+import re
 import warnings
 from collections.abc import Callable
 from functools import cache
@@ -18,7 +19,7 @@ import tree_sitter_python
 import tree_sitter_ruby
 import tree_sitter_rust
 import tree_sitter_typescript
-from tree_sitter import Language, Parser, Tree
+from tree_sitter import Language, Node, Parser, Tree
 
 # 읽을 소스 파일의 확장자. None은 문법 없이 다룬다.
 GRAMMARS: dict[str, Callable[[], object] | None] = {
@@ -66,6 +67,35 @@ def parse(path: str, source: bytes) -> Tree | None:
 @cache
 def _language(grammar: Callable[[], object]) -> Language:
     return Language(grammar())
+
+
+_NAME = re.compile(r"^(identifier|constant|(type|package|namespace)_identifier)$")
+# 값의 속성이나 인자의 이름처럼 파일 안에 정의가 없어도 되는 자리
+_MEMBER_FIELDS = {"attribute", "field", "property"}
+
+
+def find_names(path: str, text: str) -> set[str]:
+    """코드에 쓴 변수, 함수, 모듈의 이름. 주석과 글자, 속성의 이름은 뺀다."""
+    tree = parse(path, text.encode("utf-8"))
+    names = set()
+    pending = [tree.root_node] if tree else []
+    while pending:
+        node = pending.pop()
+        if _NAME.match(node.type):
+            names.add(node.text.decode("utf-8", errors="replace"))
+        pending += [
+            child
+            for index, child in enumerate(node.children)
+            if not _is_member(node, index)
+        ]
+    return names
+
+
+def _is_member(node: Node, index: int) -> bool:
+    field = node.field_name_for_child(index)
+    return field in _MEMBER_FIELDS or (
+        field == "name" and node.type == "keyword_argument"
+    )
 
 
 def find_error_line(path: str, text: str) -> int | None:

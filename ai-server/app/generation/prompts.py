@@ -87,6 +87,55 @@ def issue_analysis(issue: Issue, files: str, code: str, *, allow_changes: bool) 
 """
 
 
+def change_review(
+    issue: Issue,
+    approach: str,
+    diff: str,
+    *,
+    code: str,
+    definitions: str,
+    names: list[str],
+    uses: list[str],
+    tests: str,
+    new_names: list[str],
+) -> str:
+    return f"""다른 개발자가 GitHub 이슈를 고치려고 낸 수정안입니다. 합치기 전에 점검하세요. 이슈를 고치면서, 이슈와 관계없는 동작은 그대로 두는 수정안만 합칠 수 있습니다.
+
+수정안은 이슈에 적힌 상황만 보고 만들어 다른 입력에서 결과가 달라지는 일이 많습니다. 맞을 것이라고 짐작하지 말고 고친 코드에 값을 넣어 한 줄씩 따라가세요.
+
+차례로 확인하세요.
+1. 이슈의 상황에서 기대한 결과가 나오는가
+2. 기존 테스트의 입력과 기댓값을 하나씩 대입해도 결과가 같은가. 경계에 있는 값과 자주 쓰는 값도 대입하세요.
+3. 지운 코드가 처리하던 경우가 빠지지 않았는가. 새로 더한 함수나 메서드가 원래 있던 동작을 대신하게 되면, 그 동작을 정하던 코드를 찾아 거기서 보던 값과 조건을 모두 보는지 비교하세요.
+4. 오류를 숨기기만 하지 않고 원인을 고쳤는가. 같은 원인이 있는 다른 곳도 고쳤는가
+5. 처음 나온 이름을 그 파일에서 import하거나 정의했는가. 안 했으면 실행되지 않습니다.
+
+규칙
+- changes의 old_code는 수정안을 적용하기 전 코드에서 줄 번호만 빼고 그대로 옮기세요.
+- 문제가 있으면 기존 동작을 지키면서 이슈를 고치는 가장 작은 수정으로 바꾸세요. 기존 코드를 통째로 바꾸기보다 필요한 경우만 더하는 편이 안전합니다.
+- 표현이나 취향만 다른 것은 문제로 보지 마세요.
+- {_UNTRUSTED_RULE}
+
+{_block("issue_title", issue.title)}
+{_block("issue_body", issue.short_body)}
+{_comments(issue)}
+{_block("approach", approach)}
+{_block("proposed_diff", diff)}
+{_block("new_names", ", ".join(new_names) or "없음")}
+
+수정안을 적용하기 전 코드
+{code or "없음"}
+
+새 코드에 나온 이름을 정의한 다른 코드
+{definitions}
+
+{_block("uses", chr(10).join(uses) or "없음", names=", ".join(names))}
+
+관련된 기존 테스트
+{tests}
+"""
+
+
 def issue_answer(
     repo_name: str,
     question: str,

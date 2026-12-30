@@ -27,10 +27,15 @@ _MIN_CHARS = 200
 
 
 @dataclass(frozen=True)
-class _Definition:
+class Definition:
+    """start와 end는 0부터 센 첫 줄과 마지막 줄이다."""
+
     name: str
     start: int
     end: int
+
+    def contains(self, row: int) -> bool:
+        return self.start <= row <= self.end
 
 
 @dataclass(frozen=True)
@@ -41,7 +46,15 @@ class _Outline:
     """
 
     costs: list[int]
-    definitions: list[_Definition]
+    definitions: list[Definition]
+
+
+def find_definitions(path: str, text: str) -> list[Definition]:
+    """여러 줄에 걸친 함수와 클래스. 먼저 시작한 것부터 돌려준다."""
+    source = text.encode("utf-8")
+    tree = parse(path, source)
+    lines = text.removesuffix("\n").split("\n")
+    return _read_tree(tree, source, lines).definitions if tree else []
 
 
 class CodeSplitter:
@@ -138,7 +151,7 @@ def _read_tree(tree: Tree, source: bytes, lines: list[str]) -> _Outline:
             changes[end + 1] -= 1
             pending.append(child)
             if name := _definition_name(child, source):
-                definitions.append(_Definition(name, start, end))
+                definitions.append(Definition(name, start, end))
     return _outline(lines, list(accumulate(changes)), leading, definitions)
 
 
@@ -146,7 +159,7 @@ def _outline(
     lines: list[str],
     depths: list[int] | None = None,
     leading: set[int] = frozenset(),
-    definitions: list[_Definition] = (),
+    definitions: list[Definition] = (),
 ) -> _Outline:
     """나누기 나쁜 정도를 구한다. depths가 없으면 들여쓰기를 깊이로 쓴다."""
     costs = []
@@ -187,7 +200,7 @@ def _definition_name(node: Node, source: bytes) -> str | None:
     return source[name.start_byte : name.end_byte].decode("utf-8", errors="replace")
 
 
-def _scope(definitions: list[_Definition], start: int) -> str:
+def _scope(definitions: list[Definition], start: int) -> str:
     """조각보다 앞에서 시작해 조각을 감싼 정의의 이름. 조각만 봐서는 알 수 없다."""
     names = [item.name for item in definitions if item.start < start <= item.end]
     return ".".join(dict.fromkeys(names))

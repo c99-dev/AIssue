@@ -60,11 +60,22 @@ class CodeTools:
     declarations = [SEARCH_CODE, READ_FILE]
 
     def __init__(self, search: CodeSearch, snapshot: CodeSnapshot, task: AiTask):
-        self._search = search
-        self._snapshot = snapshot
-        self._task = task
+        self.search = search
+        self.snapshot = snapshot
+        self.task = task
         self._shown: set[CodeChunk] = set()
         self.steps: list[dict[str, str]] = []
+
+    def for_new_conversation(self) -> "CodeTools":
+        """보여 준 코드를 잊은 도구. 살펴본 과정은 이어서 남긴다."""
+        tools = CodeTools(self.search, self.snapshot, self.task)
+        tools.steps = self.steps
+        return tools
+
+    def add_step(self, kind: str, target: str) -> dict:
+        """살펴본 과정을 남기고 화면에 알릴 이벤트를 돌려준다."""
+        self.steps.append({"type": kind, "target": target})
+        return {"type": "step", "step": self.steps[-1]}
 
     def run(self, call: ToolCall) -> str:
         """도구를 실행한다. 잘못된 요청은 모델이 고쳐 부를 수 있게 글로 알려 준다."""
@@ -99,31 +110,31 @@ class CodeTools:
 
     def overview(self) -> str:
         """문서와, 테스트와 예제를 뺀 코드의 목록. 많으면 폴더별 개수만 적는다."""
-        code = [path for path in self._snapshot.code if not is_supporting(path)]
+        code = [path for path in self.snapshot.code if not is_supporting(path)]
         if len(code) > MAX_LISTED_PATHS:
             folders = Counter(str(PurePosixPath(path).parent) for path in code)
             code = [
                 f"{folder}/ (파일 {count}개)"
                 for folder, count in folders.most_common(MAX_LISTED_PATHS)
             ]
-        return "\n".join([*self._snapshot.documents, *code])
+        return "\n".join([*self.snapshot.documents, *code])
 
     def _search_code(self, query: str, in_tests: bool) -> str:
         if not query:
             return "query에 찾을 내용을 적어야 합니다."
         self.steps.append({"type": "search", "target": query})
         if in_tests:
-            found = self._search.search_tests(self._snapshot, query, top_k=TEST_RESULTS)
+            found = self.search.search_tests(self.snapshot, query, top_k=TEST_RESULTS)
         else:
-            found = self._search.search(
-                self._snapshot, query, self._task, top_k=SEARCH_RESULTS
+            found = self.search.search(
+                self.snapshot, query, self.task, top_k=SEARCH_RESULTS
             )
         return self.show(found)
 
     def _read_file(self, path: str, start: int, end: int) -> str:
-        lines = self._snapshot.lines_of(path)
+        lines = self.snapshot.lines_of(path)
         if lines is None:
-            similar = get_close_matches(path, self._snapshot.paths, n=5, cutoff=0.5)
+            similar = get_close_matches(path, self.snapshot.paths, n=5, cutoff=0.5)
             return (
                 f"{path} 파일이 없습니다. 비슷한 경로: {', '.join(similar) or '없음'}"
             )

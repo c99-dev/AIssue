@@ -4,19 +4,14 @@ import json
 import logging
 import time
 from collections.abc import Iterator
-from dataclasses import asdict
 
 from app.clients.gemini_client import GeminiClient
-from app.clients.gemini_conversation import Conversation, Tool, ToolCall
+from app.clients.gemini_conversation import Conversation, Tool
 from app.core.exceptions import GenerationError
 from app.core.repository import RepositoryRef
 from app.generation import prompts
-from app.generation.code_changes import (
-    CHANGES_SCHEMA,
-    FIX_CHANGES,
-    ChangeError,
-    apply_changes,
-)
+from app.generation.change_review import ChangeReviewer
+from app.generation.code_changes import CHANGES_SCHEMA, FIX_CHANGES, settle_changes
 from app.generation.code_tools import SEARCH_RESULTS, CodeTools
 from app.generation.issue import Issue
 from app.search.code_search import CodeSearch
@@ -31,8 +26,6 @@ logger = logging.getLogger(__name__)
 MAX_TURNS = 5
 # 수정안 없이 제출했을 때 고칠 코드를 읽고 수정안을 내는 데 더 쓰는 횟수
 MAX_CHANGE_TURNS = 3
-# 적용하지 못한 수정을 고쳐 다시 낼 수 있는 횟수
-MAX_FIXES = 2
 # 이 시간이 지나면 더 살펴보지 않고 결론을 내게 한다.
 MAX_EXPLORE_SECONDS = 90
 MAX_FILES = 5
@@ -127,18 +120,21 @@ class IssueAnalyzer:
         gemini: GeminiClient,
         snapshots: SnapshotStore,
         search: CodeSearch,
+        reviewer: ChangeReviewer,
     ):
         self._gemini = gemini
         self._snapshots = snapshots
         self._search = search
+        self._reviewer = reviewer
 
     def analyze(
         self, repository: RepositoryRef, issue: Issue, *, allow_changes: bool
     ) -> Iterator[dict]:
         """분석하는 과정을 이벤트로 돌려준다.
 
-        - progress: 코드를 내려받는 중이다. 처음 보는 커밋일 때만 보낸다
-        - step: 코드를 찾거나 읽거나, 수정안을 원본에 적용해 확인했다
+        - progress: 오래 걸리는 일을 시작했다. 처음 보는 코드 내려받기(download)와
+          수정안 점검(review)
+        - step: 코드를 찾거나 읽거나, 수정안을 원본에 적용해 보거나 점검했다
         - done: 분석 결과
         """
         commit = self._snapshots.latest_commit(repository)
@@ -154,8 +150,7 @@ class IssueAnalyzer:
         task = AiTask(Feature.ISSUE_ANALYSIS, snapshot.repository)
         tools = CodeTools(self._search, snapshot, task)
         query = search_query(self._gemini, issue, task)
-        tools.steps.append({"type": "search", "target": query})
-        yield {"type": "step", "step": tools.steps[-1]}
+        yield tools.add_step("search", query)
         found = find_code(self._search, snapshot, issue, query, task)
 
         submit = _submit_tool(allow_changes, bool(issue.comments))
@@ -171,28 +166,36 @@ class IssueAnalyzer:
             conversation, tools, submit, MAX_TURNS
         )
         analysis = _read_analysis(snapshot, submitted.arguments)
-        changes = {"changes": [], "change_status": "not_allowed"}
+        changes, status = [], "not_allowed"
         if allow_changes:
             if not submitted.arguments.get("changes"):
                 conversation.add_results([(call, _ASK_CHANGES) for call in calls])
                 calls, submitted = yield from self._explore(
                     conversation, tools, FIX_CHANGES, MAX_CHANGE_TURNS
                 )
-            changes = yield from _check_changes(
-                conversation, tools, snapshot, calls, submitted
+            changes = yield from settle_changes(conversation, tools, calls, submitted)
+            status = "failed" if changes is None else "none"
+        if changes:
+            yield {"type": "progress", "stage": "review"}
+            review = yield from self._reviewer.review(
+                tools.for_new_conversation(), issue, analysis["approach"], changes
             )
+            changes = review.changes
+            status = "applied" if changes else "failed"
+            analysis["approach"] = review.approach or analysis["approach"]
 
         logger.info(
             "%s: 이슈 분석을 마쳤습니다. (살펴본 횟수 %d, 수정안 %s)",
             snapshot.repository.key,
             len(tools.steps),
-            changes["change_status"],
+            status,
         )
         yield {
             "type": "done",
             "analysis": {
                 **analysis,
-                **changes,
+                "changes": [change.to_dict() for change in changes or []],
+                "change_status": status,
                 "steps": tools.steps,
                 "commit_sha": snapshot.commit,
             },
@@ -224,44 +227,6 @@ class IssueAnalyzer:
                     yield {"type": "step", "step": step}
             conversation.add_results(results)
         raise GenerationError("AI가 분석 결과를 제출하지 않았습니다.")
-
-
-def _check_changes(
-    conversation: Conversation,
-    tools: CodeTools,
-    snapshot: CodeSnapshot,
-    calls: list[ToolCall],
-    submitted: ToolCall,
-) -> Iterator[dict]:
-    """수정안을 원본에 적용해 본다. 실패하면 이유를 알려 주고 다시 내게 한다.
-
-    끝내 적용하지 못한 수정안은 보여 주지 않는다. 설명은 그대로 쓸 수 있다.
-    """
-    for attempt in range(MAX_FIXES + 1):
-        changes = submitted.arguments.get("changes")
-        if not changes:
-            return {"changes": [], "change_status": "none"}
-        try:
-            applied = apply_changes(snapshot, changes)
-        except ChangeError as error:
-            logger.info("%s: 수정안 적용 실패. %s", snapshot.repository.key, error)
-            if attempt == MAX_FIXES:
-                break
-            # 함께 부른 도구가 있으면 그 호출에도 모두 답해야 대화를 이어 갈 수 있다.
-            conversation.add_results([(call, str(error)) for call in calls])
-            calls = conversation.request_calls([FIX_CHANGES.name])
-            if not calls:
-                break
-            submitted = calls[0]
-            continue
-        step = {"type": "check", "target": ", ".join(item.path for item in applied)}
-        tools.steps.append(step)
-        yield {"type": "step", "step": step}
-        return {
-            "changes": [asdict(item) for item in applied],
-            "change_status": "applied",
-        }
-    return {"changes": [], "change_status": "failed"}
 
 
 def search_query(gemini: GeminiClient, issue: Issue, task: AiTask) -> str:

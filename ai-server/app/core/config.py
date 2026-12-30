@@ -30,6 +30,8 @@ class Config:
     llm_model: str = "gemini-3.5-flash-lite"
     # 도구를 쓰며 여러 번 생각하는 작업의 추론 수준. 추론도 출력 요금을 낸다.
     thinking_level: str = "low"
+    # 수정안을 점검할 때의 추론 수준. 낮으면 고친 코드를 따라가지 않고 결과를 짐작한다.
+    review_thinking_level: str = "high"
     embedding_model: str = "gemini-embedding-2"
     embedding_dimension: int = 768
     gemini_timeout_seconds: int = 60
@@ -61,6 +63,9 @@ class Config:
             gemini_api_key=_env("GEMINI_API_KEY"),
             llm_model=_env("GEMINI_LLM_MODEL", cls.llm_model),
             thinking_level=_env("GEMINI_THINKING_LEVEL", cls.thinking_level),
+            review_thinking_level=_env(
+                "GEMINI_REVIEW_THINKING_LEVEL", cls.review_thinking_level
+            ),
             embedding_model=_env("GEMINI_EMBEDDING_MODEL", cls.embedding_model),
             embedding_dimension=_env_int(
                 "GEMINI_EMBEDDING_DIMENSION", cls.embedding_dimension

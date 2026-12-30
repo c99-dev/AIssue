@@ -3,8 +3,9 @@ import json
 import pytest
 
 from app.core.exceptions import CloneError, GenerationError
+from app.generation.code_changes import MAX_FIXES
 from app.generation.issue import MAX_COMMENTS_CHARS, Comment, Issue
-from app.generation.issue_analyzer import MAX_FIXES, MAX_SNIPPET_LINES, MAX_TURNS
+from app.generation.issue_analyzer import MAX_SNIPPET_LINES, MAX_TURNS
 from tests.conftest import read_events
 
 URL = "/repositories/pallets/flask/issue-analysis"
@@ -19,6 +20,15 @@ FIX = {
 # 수정안 없이 제출하면 한 번 더 묻는다. 그때도 내지 않는 답이다.
 NO_CHANGES = [("fix_changes", {"changes": []})]
 BROKEN = {**FIX, "old_code": "return user.verify(password)"}
+
+
+CASE = {"input": "a", "before": "1", "after": "1", "is_expected": True}
+
+
+def review(**changes):
+    """수정안을 점검한 답. 기본은 문제가 없다는 답이다."""
+    answer = {"cases": [CASE] * 3, "problem": "", "can_merge": True, "changes": []}
+    return [("submit_review", {**answer, "approach": "", **changes})]
 
 
 def submit(**changes):
@@ -153,7 +163,9 @@ def test_README도_읽을_수_있다(analyze, gemini):
 
 
 def test_정해진_횟수_안에_제출하게_한다(analyze, gemini):
-    events = analyze([[read(LOGIN)]] * (MAX_TURNS - 1) + [[submit(changes=[FIX])]])
+    events = analyze(
+        [[read(LOGIN)]] * (MAX_TURNS - 1) + [[submit(changes=[FIX])], review()]
+    )
 
     assert events[-1]["type"] == "done"
     allowed = gemini.conversations[0].allowed
@@ -164,24 +176,111 @@ def test_정해진_횟수_안에_제출하게_한다(analyze, gemini):
 def test_오래_걸리면_더_살펴보지_않고_제출하게_한다(analyze, gemini, monkeypatch):
     monkeypatch.setattr("app.generation.issue_analyzer.MAX_EXPLORE_SECONDS", -1)
 
-    assert analyze([[submit(changes=[FIX])]])[-1]["type"] == "done"
-    assert gemini.conversations[0].allowed == [["submit_analysis"]]
+    assert analyze([[submit(changes=[FIX])], review()])[-1]["type"] == "done"
+    assert [conversation.allowed for conversation in gemini.conversations] == [
+        [["submit_analysis"]],
+        [["submit_review"]],
+    ]
 
 
 def test_수정안은_원본에_적용해_보고_diff로_돌려준다(analyze):
-    events = analyze([[submit(changes=[FIX])]])
+    events = analyze([[submit(changes=[FIX])], review()])
 
     analysis = events[-1]["analysis"]
     [change] = analysis["changes"]
     assert analysis["change_status"] == "applied"
     assert (change["path"], change["is_syntax_checked"]) == (LOGIN, True)
     assert "+    return bool(user.check(password))\n" in change["diff"]
-    assert events[-2] == {"type": "step", "step": {"type": "check", "target": LOGIN}}
+    assert set(change) == {"path", "diff", "is_syntax_checked"}
+    assert analysis["steps"][1:] == [
+        {"type": "check", "target": LOGIN},
+        {"type": "review", "target": "문제를 찾지 못했습니다."},
+    ]
+    # 점검은 오래 걸리므로 시작할 때도 알린다.
+    assert events[-3:-1] == [
+        {"type": "progress", "stage": "review"},
+        {"type": "step", "step": analysis["steps"][-1]},
+    ]
+
+
+def test_점검에서_찾은_문제를_고친_수정안으로_바꾼다(analyze, gemini):
+    better = {**FIX, "new_code": "    return user.check(password) is True"}
+    events = analyze(
+        [
+            [submit(changes=[FIX])],
+            review(
+                can_merge=False,
+                problem="None을 돌려주던 경우가 바뀝니다.",
+                changes=[better],
+                approach="새 방향",
+            ),
+        ]
+    )
+
+    analysis = events[-1]["analysis"]
+    assert analysis["change_status"] == "applied"
+    assert "is True" in analysis["changes"][0]["diff"]
+    assert (analysis["cause"], analysis["approach"]) == ("원인", "새 방향")
+    assert analysis["steps"][1:] == [
+        {"type": "check", "target": LOGIN},
+        {"type": "review", "target": "None을 돌려주던 경우가 바뀝니다."},
+        {"type": "check", "target": LOGIN},
+    ]
+    # 앞의 대화를 이어 가지 않고 필요한 코드를 다시 보여 준다.
+    prompt = gemini.prompts[-1]
+    assert "+    return bool(user.check(password))" in prompt
+    assert "2\t    return user.check(password)" in prompt
+    assert "test_verify_password" in prompt
+
+
+@pytest.mark.parametrize(
+    ("cases", "asked"),
+    [([], "적습니다"), ([CASE, CASE, {**CASE, "is_expected": False}], "false인")],
+)
+def test_따져_보지_않고_낸_결론은_한_번_되묻는다(analyze, gemini, cases, asked):
+    events = analyze([[submit(changes=[FIX])], review(cases=cases), review()])
+
+    assert events[-1]["analysis"]["change_status"] == "applied"
+    conversation = gemini.conversations[-1]
+    assert conversation.allowed[-1] == ["submit_review"]
+    assert asked in conversation.results[0]
+
+
+def test_문제만_찾고_고치지_않았으면_수정안을_한_번_더_요청한다(analyze, gemini):
+    events = analyze(
+        [
+            [submit(changes=[FIX])],
+            review(can_merge=False, problem="문제"),
+            [("fix_changes", {"changes": [{**FIX, "new_code": "    return True"}]})],
+        ]
+    )
+
+    assert "+    return True" in events[-1]["analysis"]["changes"][0]["diff"]
+    assert gemini.conversations[-1].allowed == [["submit_review"], ["fix_changes"]]
+
+
+@pytest.mark.parametrize("changes", [[], [BROKEN]])
+def test_점검에서_찾은_문제를_고치지_못하면_수정안을_보여_주지_않는다(analyze, changes):
+    events = analyze(
+        [
+            [submit(changes=[FIX])],
+            review(can_merge=False, problem="문제", changes=changes),
+            *[[("fix_changes", {"changes": changes})]] * MAX_FIXES,
+        ]
+    )
+
+    analysis = events[-1]["analysis"]
+    assert (analysis["change_status"], analysis["changes"]) == ("failed", [])
+    assert analysis["approach"] == "방향"
 
 
 def test_적용할_수_없는_수정안은_이유를_알려_고치게_한다(analyze, gemini):
     events = analyze(
-        [[submit(changes=[BROKEN]), read(LOGIN)], [("fix_changes", {"changes": [FIX]})]]
+        [
+            [submit(changes=[BROKEN]), read(LOGIN)],
+            [("fix_changes", {"changes": [FIX]})],
+            review(),
+        ]
     )
 
     assert events[-1]["analysis"]["change_status"] == "applied"
@@ -202,7 +301,9 @@ def test_끝내_적용하지_못한_수정안은_빼고_설명만_돌려준다(a
 
 
 def test_수정안이_비었으면_고칠_코드를_읽고_한_번_더_내게_한다(analyze, gemini):
-    events = analyze([[submit()], [read(LOGIN)], [("fix_changes", {"changes": [FIX]})]])
+    events = analyze(
+        [[submit()], [read(LOGIN)], [("fix_changes", {"changes": [FIX]})], review()]
+    )
 
     analysis = events[-1]["analysis"]
     assert analysis["change_status"] == "applied"

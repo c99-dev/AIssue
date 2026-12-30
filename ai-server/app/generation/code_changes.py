@@ -6,14 +6,21 @@
 """
 
 import difflib
+import logging
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 
-from app.clients.gemini_conversation import Tool
+from app.clients.gemini_conversation import Conversation, Tool, ToolCall
+from app.generation.code_tools import CodeTools
 from app.source.code_snapshot import CodeSnapshot
 from app.source.syntax import GRAMMARS, find_error_line
 
+logger = logging.getLogger(__name__)
+
 MAX_CHANGES = 8
+# 적용하지 못한 수정을 고쳐 다시 낼 수 있는 횟수
+MAX_FIXES = 2
 _NEW_PATH = re.compile(r"(?!.*(^|/)\.\.?(/|$))[\w@+\-.][\w@+\-./ ]*")
 
 CHANGES_SCHEMA = {
@@ -59,6 +66,49 @@ class FileChange:
     diff: str
     # 문법을 모르거나 원래부터 오류로 읽히는 파일은 확인하지 못한다.
     is_syntax_checked: bool
+    # 고친 뒤의 파일 전체. 영향을 살펴볼 때만 쓴다.
+    text: str
+
+    def to_dict(self) -> dict:
+        return {
+            "path": self.path,
+            "diff": self.diff,
+            "is_syntax_checked": self.is_syntax_checked,
+        }
+
+
+def settle_changes(
+    conversation: Conversation,
+    tools: CodeTools,
+    calls: list[ToolCall],
+    submitted: ToolCall,
+) -> Iterator[dict]:
+    """수정안을 원본에 적용해 본다. 실패하면 이유를 알려 주고 다시 내게 한다.
+
+    적용한 수정을 돌려준다. 수정안을 내지 않았으면 빈 목록, 끝내 적용하지 못했으면
+    None이다.
+    """
+    snapshot = tools.snapshot
+    for attempt in range(MAX_FIXES + 1):
+        changes = submitted.arguments.get("changes")
+        if not changes:
+            return []
+        try:
+            applied = apply_changes(snapshot, changes)
+        except ChangeError as error:
+            logger.info("%s: 수정안 적용 실패. %s", snapshot.repository.key, error)
+            if attempt == MAX_FIXES:
+                break
+            # 함께 부른 도구가 있으면 그 호출에도 모두 답해야 대화를 이어 갈 수 있다.
+            conversation.add_results([(call, str(error)) for call in calls])
+            calls = conversation.request_calls([FIX_CHANGES.name])
+            if not calls:
+                break
+            submitted = calls[0]
+            continue
+        yield tools.add_step("check", ", ".join(item.path for item in applied))
+        return applied
+    return None
 
 
 def apply_changes(snapshot: CodeSnapshot, changes: object) -> list[FileChange]:
@@ -146,7 +196,7 @@ def _compare(snapshot: CodeSnapshot, path: str, after: str) -> FileChange:
             f"{path}: 수정을 적용하면 {line}번째 줄에서 문법 오류가 납니다.\n"
             + "\n".join(nearby)
         )
-    return FileChange(path, _diff(path, before, after), is_checked)
+    return FileChange(path, _diff(path, before, after), is_checked, after)
 
 
 def _has_grammar(path: str) -> bool:

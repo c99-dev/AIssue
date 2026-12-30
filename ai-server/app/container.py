@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from app.clients.gemini_client import GeminiClient
 from app.clients.git_client import GitClient
 from app.core.config import Config
+from app.generation.change_review import ChangeReviewer
 from app.generation.chat_service import ChatService
 from app.generation.issue_analyzer import IssueAnalyzer
 from app.generation.policy_reader import PolicyReader
@@ -39,7 +40,7 @@ def build_services(
         gemini=gemini,
         usage=usage,
         vectors=vectors,
-        issues=IssueAnalyzer(gemini, snapshots, search),
+        issues=IssueAnalyzer(gemini, snapshots, search, ChangeReviewer(config, gemini)),
         chat=ChatService(gemini, snapshots, search),
         policies=PolicyReader(gemini),
     )

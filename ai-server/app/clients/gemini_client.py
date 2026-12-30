@@ -79,6 +79,7 @@ class GeminiClient:
         task: AiTask,
         *,
         max_output_tokens: int = 4096,
+        thinking_level: str | None = None,
     ) -> Conversation:
         """모델이 도구를 부르며 여러 번 주고받는 대화를 시작한다."""
         return Conversation(
@@ -86,7 +87,7 @@ class GeminiClient:
             prompt,
             tools,
             max_output_tokens=max_output_tokens,
-            thinking_level=self._config.thinking_level,
+            thinking_level=thinking_level or self._config.thinking_level,
         )
 
     def send(

@@ -52,10 +52,10 @@ class CodeSearch:
         return [chunks[position] for position in ranking[:top_k]]
 
     def search_tests(
-        self, snapshot: CodeSnapshot, query: str, *, top_k: int
+        self, snapshot: CodeSnapshot, query: str, *, emphasis: str = "", top_k: int
     ) -> list[CodeChunk]:
         """테스트와 예제는 낱말로만 찾는다. 이름이 고칠 코드와 겹쳐 그것으로 충분하다."""
-        found = snapshot.supporting_keywords.search(query, top_k)
+        found = snapshot.supporting_keywords.search(query, top_k, emphasis=emphasis)
         return [snapshot.supporting_chunks[index] for index in found]
 
     def related_files(

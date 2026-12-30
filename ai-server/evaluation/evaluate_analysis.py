@@ -4,8 +4,9 @@
       python -m evaluation.evaluate_analysis              측정하고 결과를 저장한다
 
 도구를 쓰는 대화는 부를 때마다 비용이 들어 저장소마다 최근 문항 몇 개만 쓴다. 이미 잰
-문항은 건너뛰므로 다시 재려면 analysis_results.json을 지운다. 수정안이 이슈를 정말
-고치는지는 run_pr_tests.py가 PR의 테스트로 확인한다.
+문항은 건너뛰므로 다시 재려면 analysis_results.json을 지운다. 여기서 저장한 수정안은
+점검하기 전의 초안이다. 점검은 evaluate_review.py가, 수정안이 이슈를 정말 고치는지는
+run_pr_tests.py가 확인한다.
 """
 
 import argparse
@@ -20,6 +21,7 @@ from dotenv import load_dotenv
 
 from app.core.config import Config
 from app.core.exceptions import GenerationError
+from app.generation.change_review import Review
 from app.generation.issue_analyzer import IssueAnalyzer, find_code, search_query
 from app.search.code_search import CodeSearch
 from app.search.embedder import CodeEmbedder
@@ -47,6 +49,14 @@ class CaseUsage:
         self.seconds += seconds
 
 
+class NoReview:
+    """점검은 evaluate_review.py가 따로 재므로 초안을 그대로 돌려준다."""
+
+    def review(self, tools, issue, approach, draft):
+        yield from ()
+        return Review(draft)
+
+
 class Evaluator:
     def __init__(self, config: Config, gemini: CachedGemini):
         self._config = config
@@ -62,7 +72,7 @@ class Evaluator:
         usage = CaseUsage()
         gemini = self._gemini.with_usage(usage)
         # 스냅샷을 직접 넘기므로 저장소를 내려받는 부분은 쓰지 않는다.
-        analyzer = IssueAnalyzer(gemini, None, self._search(gemini))
+        analyzer = IssueAnalyzer(gemini, None, self._search(gemini), NoReview())
         try:
             events = analyzer.analyze_snapshot(snapshot, case.issue, allow_changes=True)
             *_, done = events
