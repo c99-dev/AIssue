@@ -45,6 +45,15 @@ def test_근거는_AI가_옮긴_글이_아니라_원문을_돌려준다(client, 
     assert "Clone the repository" not in gemini.prompts[0]
 
 
+def test_인용문에서_제목_표시와_HTML은_뺀다(client, gemini):
+    gemini.responses = [answer(evidence=1)]
+    template = "<!-- Disclose AI use. -->\n- Tools: `[name]` <a@b.com>\n</details>"
+
+    response = ask(client, (".github/PULL_REQUEST_TEMPLATE.md", template))
+
+    assert response.json["quote"] == "Disclose AI use. \n- Tools: `[name]` <a@b.com>"
+
+
 def test_AI가_나오지_않으면_AI를_부르지_않는다(client, gemini):
     response = ask(
         client, ("CONTRIBUTING.md", "Said maintainers: run `tox`."), ("a", "")

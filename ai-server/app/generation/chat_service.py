@@ -4,6 +4,7 @@ import json
 import re
 import time
 from collections.abc import Iterator
+from pathlib import PurePosixPath
 
 from app.clients.gemini_client import GeminiClient
 from app.clients.gemini_conversation import Conversation
@@ -15,6 +16,7 @@ from app.generation.issue import Issue
 from app.search.code_search import CodeSearch
 from app.source.code_snapshot import CodeSnapshot
 from app.source.snapshot_store import SnapshotStore
+from app.source.syntax import GRAMMARS
 from app.usage.ai_task import AiTask, Feature
 
 # 모델을 부르는 횟수와 더 찾아볼 수 있는 시간
@@ -89,6 +91,11 @@ class ChatService:
             if not stream.calls:
                 if not answer.strip():
                     raise GenerationError("AI가 빈 답변을 돌려줬습니다.")
+                if unknown := unknown_files(answer, snapshot):
+                    names = ", ".join(f"`{path}`" for path in unknown)
+                    note = f"\n\n> 분석한 코드에서 찾지 못한 파일입니다: {names}. 이름을 확인하세요."
+                    answer += note
+                    yield {"type": "text", "text": note}
                 yield {
                     "type": "done",
                     "answer": answer.strip(),
@@ -104,6 +111,21 @@ class ChatService:
                     yield {"type": "step", "step": step}
             conversation.add_results(results)
         raise GenerationError("AI가 답변을 마치지 못했습니다.")
+
+
+def unknown_files(answer: str, snapshot: CodeSnapshot) -> list[str]:
+    """답변에 적힌 코드 파일 중 저장소에 없는 것. 모델이 이름을 짐작해 쓰는 일이 있다."""
+    known = [f"/{path}" for path in snapshot.paths]
+    found = dict.fromkeys(path for path, _, _ in _CITATION.findall(answer))
+    return [
+        path
+        for path in found
+        # 폴더 없이 적은 이름은 예시일 때가 많고, 코드가 아닌 파일은 스냅샷에 없다.
+        if "/" in path.lstrip("/.")
+        and not path.startswith("//")
+        and PurePosixPath(path).suffix.lower() in GRAMMARS
+        and not any(item.endswith(f"/{path.lstrip('/.')}") for item in known)
+    ]
 
 
 def cited_sources(answer: str, snapshot: CodeSnapshot) -> list[dict]:

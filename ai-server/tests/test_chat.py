@@ -102,6 +102,20 @@ def test_저장소에_실제로_있는_위치만_근거로_쓴다(ask):
     assert sources[-1]["github_url"].endswith("/README.md")
 
 
+def test_저장소에_없는_파일을_적으면_답변_끝에_알린다(ask):
+    answer = (
+        "`tests/test_auth_login.py`에 넣으세요. auth/login.py, tests/test_login.py, "
+        "example.py, docs/conf.yml, https://example.com/a/b.py 는 그대로 둡니다."
+    )
+
+    events = ask([[answer]])
+
+    note = events[-2]["text"]
+    assert note.count("`") == 2
+    assert "`tests/test_auth_login.py`" in note
+    assert events[-1]["answer"] == answer + note
+
+
 @pytest.mark.parametrize(
     "turns",
     [[GenerationError("실패")], [[READ_LOGIN], GenerationError("실패")], [[" "]], [[]]],

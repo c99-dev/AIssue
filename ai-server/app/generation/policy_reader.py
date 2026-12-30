@@ -31,6 +31,8 @@ _AI = re.compile(
     r"\bgenerative\b|\bcoding agents?\b|\blanguage models?\b)"
 )
 _AI_FILE = re.compile(r"(^|[/_\-.])(ai|llms?|genai)([_\-.]|$)", re.IGNORECASE)
+# 인용문으로 보여 줄 때 빼는 제목 표시와 HTML 주석, 태그
+_MARKUP = re.compile(r"\A#+ |<!--|-->|</?[a-z][\w-]*(\s[^<>]*)?>")
 _HEADING = re.compile(r"#{1,6} |[^\n]+\n[=\-~^\"']{3,}\s*$")
 
 
@@ -79,8 +81,7 @@ class PolicyReader:
         return {
             "level": level,
             "summary": summary,
-            # 인용문으로 보여 주므로 마크다운 제목 표시는 뺀다.
-            "quote": re.sub(r"^#+ ", "", quote)[:MAX_QUOTE_CHARS],
+            "quote": _MARKUP.sub("", quote).strip()[:MAX_QUOTE_CHARS],
             "path": path,
         }
 
