@@ -112,7 +112,7 @@ def main() -> None:
     prepared = [prepare(case) for case in cases]
     if options.estimate:
         sizes = [
-            len(review_prompt(tools, case.issue, "", draft))
+            len(review_prompt(tools, case.issue, "", draft, []))
             for case, tools, draft in prepared
         ]
         print(f"점검할 문항 {len(cases)}개, 보낼 글 {sum(sizes):,}자")

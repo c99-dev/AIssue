@@ -3,6 +3,7 @@ import json
 import pytest
 
 from app.core.exceptions import CloneError, GenerationError
+from app.generation.change_review import MAX_REVIEWS
 from app.generation.code_changes import MAX_FIXES
 from app.generation.issue import MAX_COMMENTS_CHARS, Comment, Issue
 from app.generation.issue_analyzer import MAX_SNIPPET_LINES, MAX_TURNS
@@ -25,10 +26,16 @@ BROKEN = {**FIX, "old_code": "return user.verify(password)"}
 CASE = {"input": "a", "before": "1", "after": "1", "is_expected": True}
 
 
-def review(**changes):
+def review(problem="", *, changes=(), approach=""):
     """수정안을 점검한 답. 기본은 문제가 없다는 답이다."""
-    answer = {"cases": [CASE] * 3, "problem": "", "can_merge": True, "changes": []}
-    return [("submit_review", {**answer, "approach": "", **changes})]
+    answer = {
+        "cases": [CASE] * 3,
+        "problem": problem,
+        "can_merge": not problem,
+        "changes": list(changes),
+        "approach": approach,
+    }
+    return [("submit_review", answer)]
 
 
 def submit(**changes):
@@ -203,17 +210,14 @@ def test_수정안은_원본에_적용해_보고_diff로_돌려준다(analyze):
     ]
 
 
-def test_점검에서_찾은_문제를_고친_수정안으로_바꾼다(analyze, gemini):
+def test_점검에서_찾은_문제를_고치고_고친_수정안도_점검한다(analyze, gemini):
+    problem = "None을 돌려주던 경우가 바뀝니다."
     better = {**FIX, "new_code": "    return user.check(password) is True"}
     events = analyze(
         [
             [submit(changes=[FIX])],
-            review(
-                can_merge=False,
-                problem="None을 돌려주던 경우가 바뀝니다.",
-                changes=[better],
-                approach="새 방향",
-            ),
+            review(problem, changes=[better], approach="새 방향"),
+            review(),
         ]
     )
 
@@ -223,14 +227,21 @@ def test_점검에서_찾은_문제를_고친_수정안으로_바꾼다(analyze,
     assert (analysis["cause"], analysis["approach"]) == ("원인", "새 방향")
     assert analysis["steps"][1:] == [
         {"type": "check", "target": LOGIN},
-        {"type": "review", "target": "None을 돌려주던 경우가 바뀝니다."},
+        {"type": "review", "target": problem},
         {"type": "check", "target": LOGIN},
+        {"type": "review", "target": "문제를 찾지 못했습니다."},
     ]
     # 앞의 대화를 이어 가지 않고 필요한 코드를 다시 보여 준다.
-    prompt = gemini.prompts[-1]
-    assert "+    return bool(user.check(password))" in prompt
-    assert "2\t    return user.check(password)" in prompt
-    assert "test_verify_password" in prompt
+    assert len(gemini.conversations) == 3
+    first, second = gemini.prompts[-2:]
+    assert problem not in first
+    assert problem in second
+    assert "test_verify_password" in second
+    assert (
+        "1\tdef verify_password(user, password):\n"
+        "-2\t    return user.check(password)\n"
+        "+\t    return user.check(password) is True\n"
+    ) in second
 
 
 @pytest.mark.parametrize(
@@ -238,7 +249,8 @@ def test_점검에서_찾은_문제를_고친_수정안으로_바꾼다(analyze,
     [([], "적습니다"), ([CASE, CASE, {**CASE, "is_expected": False}], "false인")],
 )
 def test_따져_보지_않고_낸_결론은_한_번_되묻는다(analyze, gemini, cases, asked):
-    events = analyze([[submit(changes=[FIX])], review(cases=cases), review()])
+    unsure = [("submit_review", {"cases": cases, "can_merge": True})]
+    events = analyze([[submit(changes=[FIX])], unsure, review()])
 
     assert events[-1]["analysis"]["change_status"] == "applied"
     conversation = gemini.conversations[-1]
@@ -247,31 +259,38 @@ def test_따져_보지_않고_낸_결론은_한_번_되묻는다(analyze, gemini
 
 
 def test_문제만_찾고_고치지_않았으면_수정안을_한_번_더_요청한다(analyze, gemini):
+    fixed = {**FIX, "new_code": "    return True"}
     events = analyze(
         [
             [submit(changes=[FIX])],
-            review(can_merge=False, problem="문제"),
-            [("fix_changes", {"changes": [{**FIX, "new_code": "    return True"}]})],
+            review("문제"),
+            [("fix_changes", {"changes": [fixed]})],
+            review(),
         ]
     )
 
     assert "+    return True" in events[-1]["analysis"]["changes"][0]["diff"]
-    assert gemini.conversations[-1].allowed == [["submit_review"], ["fix_changes"]]
+    assert gemini.conversations[1].allowed == [["submit_review"], ["fix_changes"]]
 
 
-@pytest.mark.parametrize("changes", [[], [BROKEN]])
-def test_점검에서_찾은_문제를_고치지_못하면_수정안을_보여_주지_않는다(analyze, changes):
-    events = analyze(
+@pytest.mark.parametrize(
+    "answers",
+    [
+        [review("문제"), NO_CHANGES],
         [
-            [submit(changes=[FIX])],
-            review(can_merge=False, problem="문제", changes=changes),
-            *[[("fix_changes", {"changes": changes})]] * MAX_FIXES,
-        ]
-    )
+            review("문제", changes=[BROKEN]),
+            *[[("fix_changes", {"changes": [BROKEN]})]] * MAX_FIXES,
+        ],
+        [review("문제", changes=[FIX])] * MAX_REVIEWS,
+    ],
+)
+def test_점검을_통과하지_못한_수정안은_보여_주지_않는다(analyze, gemini, answers):
+    events = analyze([[submit(changes=[FIX])], *answers])
 
     analysis = events[-1]["analysis"]
     assert (analysis["change_status"], analysis["changes"]) == ("failed", [])
     assert analysis["approach"] == "방향"
+    assert gemini.turns == [NO_CHANGES]
 
 
 def test_적용할_수_없는_수정안은_이유를_알려_고치게_한다(analyze, gemini):

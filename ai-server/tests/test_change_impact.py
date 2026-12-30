@@ -2,7 +2,7 @@ import pytest
 
 from app.core.repository import RepositoryRef
 from app.generation import change_impact
-from app.generation.change_impact import NEARBY_LINES, Region, find_impact
+from app.generation.change_impact import NEARBY_LINES, find_impact
 from app.generation.code_changes import apply_changes
 from app.search.code_search import CodeSearch
 from app.source.code_snapshot import CodeSnapshot
@@ -46,13 +46,17 @@ def impact_of(config):
     return find
 
 
+def _spans(impact):
+    return [(item.path, item.start_line, item.end_line) for item in impact.regions]
+
+
 def test_고친_함수를_쓰는_곳을_찾는다(impact_of):
     impact = impact_of("src/metadata.py", "    if meta:", "    if meta is not None:")
 
     assert impact.names == ["save"]
     assert impact.uses == ["src/metadata.py:9: def save(meta):"]
     assert impact.new_names == []
-    assert impact.regions == [Region("src/metadata.py", 9, 11)]
+    assert _spans(impact) == [("src/metadata.py", 9, 11)]
 
 
 def test_새로_더한_메서드는_감싼_클래스를_고친_것으로_본다(impact_of):
@@ -71,7 +75,25 @@ def test_새로_더한_메서드는_감싼_클래스를_고친_것으로_본다(
     ]
     assert impact.tests[0].path == "tests/test_metadata.py"
     # 원래 참과 거짓을 정하던 __len__이 함께 보인다.
-    assert impact.regions == [Region("src/metadata.py", 1, 6)]
+    assert _spans(impact) == [("src/metadata.py", 1, 6)]
+
+
+def test_고친_함수_전체를_고치기_전과_뒤가_보이는_diff로_만든다(impact_of):
+    impact = impact_of("src/metadata.py", "    if meta:", "    if meta is not None:")
+
+    assert impact.regions[0].diff == (
+        "9\tdef save(meta):\n"
+        "-10\t    if meta:\n"
+        "+\t    if meta is not None:\n"
+        "11\t        return meta.data"
+    )
+
+
+def test_고친_줄과_비슷한_다른_코드를_찾는다(impact_of):
+    impact = impact_of("src/metadata.py", "    if meta:", "    if meta is not None:")
+
+    # 고친 곳과 겹치는 코드는 이미 보여 주므로 뺀다.
+    assert [chunk.path for chunk in impact.similar] == ["src/image.py"]
 
 
 def test_파일에_처음_나온_이름을_알려_빠뜨린_import를_찾게_한다(impact_of):
@@ -87,7 +109,8 @@ def test_파일에_처음_나온_이름을_알려_빠뜨린_import를_찾게_한
 def test_새_파일도_살펴본다(impact_of):
     impact = impact_of("src/new.py", "", "import os\n\n\ndef run():\n    os.abort()\n")
 
-    assert (impact.names, impact.regions) == ([], [])
+    assert (impact.names, impact.uses) == ([], [])
+    assert impact.regions[0].diff.startswith("+\timport os\n+\t\n")
     assert impact.new_names == ["os", "run"]
 
 
@@ -105,18 +128,18 @@ def test_고친_줄의_둘레를_겹치지_않게_고른다(config):
         snapshot, CodeSearch(config, None), "제목", apply_changes(snapshot, changes)
     )
 
-    assert impact.regions == [
-        Region("a.py", 1, 30 + NEARBY_LINES),
-        Region("a.py", 200 - NEARBY_LINES, 200 + NEARBY_LINES),
+    assert _spans(impact) == [
+        ("a.py", 1, 30 + NEARBY_LINES),
+        ("a.py", 200 - NEARBY_LINES, 200 + NEARBY_LINES),
     ]
 
 
 def test_클래스가_길면_고친_메서드만_고른다(impact_of, monkeypatch):
     edit = ("src/metadata.py", "        self.data = {}", "        self.data = None")
-    assert impact_of(*edit).regions == [Region("src/metadata.py", 1, 6)]
+    assert _spans(impact_of(*edit)) == [("src/metadata.py", 1, 6)]
 
     monkeypatch.setattr(change_impact, "MAX_REGION_LINES", 3)
-    assert impact_of(*edit).regions == [Region("src/metadata.py", 2, 3)]
+    assert _spans(impact_of(*edit)) == [("src/metadata.py", 2, 3)]
 
 
 def test_새_코드가_부르는_함수의_정의를_찾는다(impact_of):

@@ -176,13 +176,12 @@ class IssueAnalyzer:
             changes = yield from settle_changes(conversation, tools, calls, submitted)
             status = "failed" if changes is None else "none"
         if changes:
-            yield {"type": "progress", "stage": "review"}
             review = yield from self._reviewer.review(
-                tools.for_new_conversation(), issue, analysis["approach"], changes
+                tools, issue, analysis["approach"], changes
             )
             changes = review.changes
             status = "applied" if changes else "failed"
-            analysis["approach"] = review.approach or analysis["approach"]
+            analysis["approach"] = review.approach
 
         logger.info(
             "%s: 이슈 분석을 마쳤습니다. (살펴본 횟수 %d, 수정안 %s)",

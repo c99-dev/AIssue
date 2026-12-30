@@ -54,7 +54,7 @@ class NoReview:
 
     def review(self, tools, issue, approach, draft):
         yield from ()
-        return Review(draft)
+        return Review(draft, approach)
 
 
 class Evaluator:
