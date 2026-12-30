@@ -14,13 +14,17 @@ it('파일을 고른 이유와 AI가 살펴본 과정을 보여 준다', () => {
       { type: 'search', target: 'column width' },
       { type: 'read', target: 'src/a.py:1-20' },
       { type: 'check', target: 'src/a.py' },
+      { type: 'review', target: '빈 값의 결과가 달라집니다.' },
     ],
   });
 
   expect(screen.getByText('너비를 계산한다.')).toBeTruthy();
-  expect(screen.getByText('AI가 살펴본 과정 (3단계)')).toBeTruthy();
+  expect(screen.getByText('AI가 살펴본 과정 (4단계)')).toBeTruthy();
   expect(screen.getByText('읽기: src/a.py:1-20')).toBeTruthy();
-  expect(screen.getByText('수정안 확인: src/a.py')).toBeTruthy();
+  expect(screen.getByText('수정안 적용: src/a.py')).toBeTruthy();
+  expect(
+    screen.getByText('수정안 점검: 빈 값의 결과가 달라집니다.'),
+  ).toBeTruthy();
 });
 
 it('내용이 없는 항목은 제목도 보여 주지 않는다', () => {
@@ -56,5 +60,5 @@ it('수정안이 없으면 이유를 알린다', () => {
   cleanup();
 
   show({ changeStatus: 'failed' });
-  expect(screen.getByText(/실제 코드에 적용되지 않아/)).toBeTruthy();
+  expect(screen.getByText(/실제 코드에 적용되지 않거나/)).toBeTruthy();
 });
