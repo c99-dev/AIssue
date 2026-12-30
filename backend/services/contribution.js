@@ -39,12 +39,16 @@ function checkPullRequests(pullRequests) {
       links: merged.map(toLink),
     };
   }
-  const open = fixes.filter((pull) => pull.state === 'open');
+  // 이슈를 고치면서도 GitHub에 연결하지 않고 언급만 한 PR이 많다.
+  const open = pullRequests.filter((pull) => pull.state === 'open');
   if (open.length > 0) {
     const updatedAt = open.map((pull) => formatDate(pull.updatedAt)).sort().at(-1);
+    const found = open.some((pull) => pull.isFix)
+      ? '이 이슈를 고치는 PR이 열려 있습니다.'
+      : '이 이슈를 언급한 PR이 열려 있습니다. 같은 문제를 고치는지 먼저 확인하세요.';
     return {
       level: 'caution',
-      message: `이 이슈를 고치는 PR이 열려 있습니다. 마지막 갱신은 ${updatedAt}입니다.`,
+      message: `${found} 마지막 갱신은 ${updatedAt}입니다.`,
       links: open.map(toLink),
     };
   }
@@ -52,7 +56,7 @@ function checkPullRequests(pullRequests) {
   if (related.length > 0) {
     return {
       level: 'ok',
-      message: '진행 중인 수정은 없습니다. 이 이슈를 다룬 PR을 먼저 읽어 보세요.',
+      message: '열려 있는 PR은 없습니다. 이 이슈를 다룬 PR을 먼저 읽어 보세요.',
       links: related.map(toLink),
     };
   }

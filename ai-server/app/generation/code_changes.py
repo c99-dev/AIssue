@@ -40,7 +40,7 @@ CHANGES_SCHEMA = {
 }
 FIX_CHANGES = Tool(
     "fix_changes",
-    "적용하지 못한 수정을 고쳐 다시 낸다. 잘된 수정도 빼지 말고 모두 넣는다.",
+    "수정안을 다시 낸다. 잘된 수정도 빼지 말고 모두 넣는다.",
     {
         "type": "object",
         "properties": {"changes": CHANGES_SCHEMA},

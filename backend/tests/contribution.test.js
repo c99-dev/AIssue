@@ -51,7 +51,11 @@ describe('기여 판단', () => {
   test('열린 수정 PR과 담당자는 먼저 확인하게 한다', () => {
     const opened = judge({ pullRequests: [pull('open')] });
     assert.equal(opened.level, 'caution');
-    assert.match(opened.pullRequests.message, /2026-01-02/);
+    assert.match(opened.pullRequests.message, /고치는 PR.*2026-01-02/);
+    // 고치는 PR이라고 연결하지 않은 PR도 같은 수정일 수 있다.
+    const mentioned = judge({ pullRequests: [pull('open', { isFix: false })] });
+    assert.equal(mentioned.level, 'caution');
+    assert.match(mentioned.pullRequests.message, /언급한 PR/);
     const assigned = judge({ issue: { assignees: ['octocat'] } });
     assert.equal(assigned.level, 'caution');
     assert.match(assigned.assignees.message, /octocat/);

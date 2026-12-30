@@ -29,6 +29,8 @@ logger = logging.getLogger(__name__)
 
 # 모델을 부르는 횟수. 앞에서 살펴본 내용을 매번 다시 보내므로 늘릴수록 비용이 빠르게 는다.
 MAX_TURNS = 5
+# 수정안 없이 제출했을 때 고칠 코드를 읽고 수정안을 내는 데 더 쓰는 횟수
+MAX_CHANGE_TURNS = 3
 # 적용하지 못한 수정을 고쳐 다시 낼 수 있는 횟수
 MAX_FIXES = 2
 # 이 시간이 지나면 더 살펴보지 않고 결론을 내게 한다.
@@ -37,6 +39,11 @@ MAX_FILES = 5
 MAX_TESTS = 3
 MAX_SNIPPETS = 4
 MAX_SNIPPET_LINES = 80
+
+_ASK_CHANGES = (
+    "changes가 비어 있습니다. 고칠 파일을 아직 읽지 않았다면 read_file로 읽고 fix_changes로 "
+    "수정안을 내세요. 코드를 고칠 이슈가 아니거나 읽고도 확신할 수 없으면 빈 배열로 내세요."
+)
 
 _QUERY_SCHEMA = {
     "type": "object",
@@ -75,11 +82,13 @@ def _paths_schema(description: str) -> dict:
     }
 
 
-def _submit_tool(allow_changes: bool) -> Tool:
+def _submit_tool(allow_changes: bool, has_comments: bool) -> Tool:
     properties = {
         **{
             name: {"type": "string", "description": description}
             for name, description in _TEXTS.items()
+            # 댓글이 없는데 물으면 이슈 본문을 댓글처럼 옮겨 적는다.
+            if name != "discussion" or has_comments
         },
         "files": _paths_schema(
             f"고치거나 꼭 읽어야 하는 파일. 중요한 순서로 {MAX_FILES}개까지"
@@ -148,7 +157,7 @@ class IssueAnalyzer:
         yield {"type": "step", "step": tools.steps[-1]}
         found = find_code(self._search, snapshot, issue, query, task)
 
-        submit = _submit_tool(allow_changes)
+        submit = _submit_tool(allow_changes, bool(issue.comments))
         conversation = self._gemini.start_conversation(
             prompts.issue_analysis(
                 issue, tools.overview(), tools.show(found), allow_changes=allow_changes
@@ -157,10 +166,17 @@ class IssueAnalyzer:
             task,
             max_output_tokens=8192,
         )
-        calls, submitted = yield from self._explore(conversation, tools, submit)
+        calls, submitted = yield from self._explore(
+            conversation, tools, submit, MAX_TURNS
+        )
         analysis = _read_analysis(snapshot, submitted.arguments)
         changes = {"changes": [], "change_status": "not_allowed"}
         if allow_changes:
+            if not submitted.arguments.get("changes"):
+                conversation.add_results([(call, _ASK_CHANGES) for call in calls])
+                calls, submitted = yield from self._explore(
+                    conversation, tools, FIX_CHANGES, MAX_CHANGE_TURNS
+                )
             changes = yield from _check_changes(
                 conversation, tools, snapshot, calls, submitted
             )
@@ -182,14 +198,18 @@ class IssueAnalyzer:
         }
 
     def _explore(
-        self, conversation: Conversation, tools: CodeTools, submit: Tool
+        self,
+        conversation: Conversation,
+        tools: CodeTools,
+        submit: Tool,
+        max_turns: int,
     ) -> Iterator[dict]:
         """결과를 제출할 때까지 도구를 실행한다. 마지막에 부른 도구들과 제출을 돌려준다."""
         exploring = [*(tool.name for tool in tools.declarations), submit.name]
         deadline = time.monotonic() + MAX_EXPLORE_SECONDS
-        for turn in range(1, MAX_TURNS + 1):
+        for turn in range(1, max_turns + 1):
             # 마지막에는 제출만 할 수 있게 해 반드시 끝나게 한다.
-            is_last = turn == MAX_TURNS or time.monotonic() > deadline
+            is_last = turn == max_turns or time.monotonic() > deadline
             calls = conversation.request_calls([submit.name] if is_last else exploring)
             if submitted := next((c for c in calls if c.name == submit.name), None):
                 return calls, submitted

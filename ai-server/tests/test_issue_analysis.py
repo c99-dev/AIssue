@@ -16,6 +16,8 @@ FIX = {
     "old_code": "    return user.check(password)",
     "new_code": "    return bool(user.check(password))",
 }
+# 수정안 없이 제출하면 한 번 더 묻는다. 그때도 내지 않는 답이다.
+NO_CHANGES = [("fix_changes", {"changes": []})]
 BROKEN = {**FIX, "old_code": "return user.verify(password)"}
 
 
@@ -56,7 +58,7 @@ def analyze(client, gemini, source):
     )
 
     def run(turns, *, body="verify_password 오류", comments=(), allow_changes=True):
-        gemini.responses, gemini.turns = [QUERY], list(turns)
+        gemini.responses, gemini.turns = [QUERY], [*turns, NO_CHANGES]
         issue = {"title": "로그인 실패", "body": body, "comments": list(comments)}
         return read_events(
             client.post(URL, json={"issue": issue, "allow_changes": allow_changes})
@@ -127,7 +129,8 @@ def test_부족하면_다시_검색하고_파일을_읽는_과정을_바로_알�
             [("search_code", {"query": "create_invoice"}), read("src/long.py", 5, 6)],
             [("search_code", {"query": "verify_password", "target": "tests"})],
             [submit()],
-        ]
+        ],
+        allow_changes=False,
     )
 
     steps = [event["step"] for event in events if event["type"] == "step"]
@@ -150,7 +153,7 @@ def test_README도_읽을_수_있다(analyze, gemini):
 
 
 def test_정해진_횟수_안에_제출하게_한다(analyze, gemini):
-    events = analyze([[read(LOGIN)]] * (MAX_TURNS - 1) + [[submit()]])
+    events = analyze([[read(LOGIN)]] * (MAX_TURNS - 1) + [[submit(changes=[FIX])]])
 
     assert events[-1]["type"] == "done"
     allowed = gemini.conversations[0].allowed
@@ -161,7 +164,7 @@ def test_정해진_횟수_안에_제출하게_한다(analyze, gemini):
 def test_오래_걸리면_더_살펴보지_않고_제출하게_한다(analyze, gemini, monkeypatch):
     monkeypatch.setattr("app.generation.issue_analyzer.MAX_EXPLORE_SECONDS", -1)
 
-    assert analyze([[submit()]])[-1]["type"] == "done"
+    assert analyze([[submit(changes=[FIX])]])[-1]["type"] == "done"
     assert gemini.conversations[0].allowed == [["submit_analysis"]]
 
 
@@ -196,6 +199,29 @@ def test_끝내_적용하지_못한_수정안은_빼고_설명만_돌려준다(a
     analysis = events[-1]["analysis"]
     assert (analysis["change_status"], analysis["changes"]) == ("failed", [])
     assert analysis["cause"] == "원인"
+
+
+def test_수정안이_비었으면_고칠_코드를_읽고_한_번_더_내게_한다(analyze, gemini):
+    events = analyze([[submit()], [read(LOGIN)], [("fix_changes", {"changes": [FIX]})]])
+
+    analysis = events[-1]["analysis"]
+    assert analysis["change_status"] == "applied"
+    assert {"type": "read", "target": f"{LOGIN}:1-2"} in analysis["steps"]
+    asked, code = gemini.conversations[0].results
+    assert "changes가 비어 있습니다" in asked
+    assert "return user.check(password)" in code
+
+
+def test_댓글이_없으면_댓글_요약을_묻지_않는다(analyze, gemini):
+    comment = {"author": "a", "body": "제가 고칠게요", "is_maintainer": False}
+    analyze([[submit()]])
+    analyze([[submit()]], comments=[comment])
+
+    asked = [
+        "discussion" in conversation.tools[2].parameters["properties"]
+        for conversation in gemini.conversations
+    ]
+    assert asked == [False, True]
 
 
 def test_AI_코드를_받지_않는_프로젝트에는_수정안을_만들지_않는다(analyze, gemini):
@@ -244,7 +270,8 @@ def test_잘못_부른_도구는_이유를_알려_고칠_수_있게_한다(analy
                 ("delete_file", {"path": LOGIN}),
             ],
             [submit()],
-        ]
+        ],
+        allow_changes=False,
     )
 
     missing, outside, not_number, empty, unknown = gemini.conversations[0].results
