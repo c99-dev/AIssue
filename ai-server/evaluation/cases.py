@@ -32,45 +32,49 @@ class Case:
     pull_request: int
     commit: str
     files: frozenset[str]
-    issue: Issue
+    issue: Issue | None
 
     @property
     def id(self) -> str:
         return _case_id(self.repository, self.issue_number)
 
 
-def load_cases(cache: Path, dataset: str) -> list[Case]:
+def load_cases(cache: Path, dataset: str, *, with_issues: bool = True) -> list[Case]:
     """평가할 커밋과 이슈 본문을 받는다. 한 번 받은 것은 다시 쓴다."""
     items = json.loads(dataset_path(dataset).read_text(encoding="utf-8"))
-    path = cache / "issues.json"
-    issues = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    commits = defaultdict(set)
+    for item in items:
+        commits[item["repository"]].add(item["commit"])
     with ThreadPoolExecutor(max_workers=6) as executor:
-        commits = defaultdict(set)
-        for item in items:
-            commits[item["repository"]].add(item["commit"])
         list(executor.map(lambda args: _fetch(cache, *args), commits.items()))
 
-        ids = [(item["repository"], item["issue"]) for item in items]
-        missing = [key for key in ids if _case_id(*key) not in issues]
+    ids = [(item["repository"], item["issue"]) for item in items]
+    issues = _load_issues(cache, ids) if with_issues else {}
+    return [
+        Case(
+            repository=item["repository"],
+            issue_number=item["issue"],
+            pull_request=item["pull_request"],
+            commit=item["commit"],
+            files=frozenset(item["files"]),
+            issue=issues.get(key),
+        )
+        for item, key in zip(items, ids, strict=True)
+    ]
+
+
+def _load_issues(
+    cache: Path, ids: list[tuple[str, int]]
+) -> dict[tuple[str, int], Issue]:
+    path = cache / "issues.json"
+    issues = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    missing = [key for key in ids if _case_id(*key) not in issues]
+    with ThreadPoolExecutor(max_workers=6) as executor:
         fetched = executor.map(lambda key: _fetch_issue(*key), missing)
         for key, issue in zip(missing, fetched, strict=True):
             issues[_case_id(*key)] = issue
     path.write_text(json.dumps(issues, ensure_ascii=False), encoding="utf-8")
-
-    cases = []
-    for item in items:
-        issue = issues[_case_id(item["repository"], item["issue"])]
-        cases.append(
-            Case(
-                repository=item["repository"],
-                issue_number=item["issue"],
-                pull_request=item["pull_request"],
-                commit=item["commit"],
-                files=frozenset(item["files"]),
-                issue=Issue(issue["title"], issue["body"]),
-            )
-        )
-    return cases
+    return {key: Issue(**issues[_case_id(*key)]) for key in ids}
 
 
 def select(cases: list[Case]) -> list[Case]:

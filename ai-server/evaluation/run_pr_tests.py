@@ -125,7 +125,10 @@ def is_valid(passed: dict[str, bool]) -> bool:
 def run_case(case: Case, cache: Path, ai_changes: dict[str, str] | None) -> dict:
     runner = RUNNERS[case.repository]
     pattern = re.compile(runner.test_path)
-    patches = split_patch(_fetch_patch(case))
+    patch = _fetch_patch(case)
+    if patch is None:
+        return {"status": "pr_not_found"}
+    patches = split_patch(patch)
     tests = [path for path in patches if pattern.fullmatch(path)]
     if not tests:
         return {"status": "no_tests"}
@@ -164,13 +167,16 @@ def summarize(results: dict[str, dict]) -> dict:
     }
 
 
-def _fetch_patch(case: Case) -> str:
+def _fetch_patch(case: Case) -> str | None:
+    """저장소가 PR 기능을 끄면 예전 PR도 읽을 수 없다."""
     path = f"repos/{case.repository}/pulls/{case.pull_request}"
     accept = "Accept: application/vnd.github.diff"
-    result = subprocess.run(
-        ["gh", "api", path, "-H", accept], check=True, capture_output=True
-    )
-    return result.stdout.decode()
+    result = subprocess.run(["gh", "api", path, "-H", accept], capture_output=True)
+    if result.returncode == 0:
+        return result.stdout.decode()
+    if b"HTTP 404" in result.stderr:
+        return None
+    raise RuntimeError(result.stderr.decode())
 
 
 def main() -> None:
@@ -183,7 +189,7 @@ def main() -> None:
         else {}
     )
     by_repository = defaultdict(list)
-    for case in select(load_cases(cache, "small")):
+    for case in select(load_cases(cache, "small", with_issues=False)):
         by_repository[case.repository].append(case)
 
     def run(cases: list[Case]) -> dict[str, dict]:
